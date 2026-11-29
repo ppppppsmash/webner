@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { imageSrc } from "@/lib/media-src";
 import Link from "next/link";
 import { type Locale, pickText } from "@/lib/i18n/locales";
 import { localePath } from "@/lib/i18n/paths";
@@ -40,7 +41,7 @@ export function ProductCard({
         {main ? (
           <>
             <Image
-              src={main.url}
+              src={imageSrc(main.url)}
               alt={main.alt ?? name}
               fill
               priority={priority}
@@ -49,7 +50,7 @@ export function ProductCard({
             />
             {alt ? (
               <Image
-                src={alt.url}
+                src={imageSrc(alt.url)}
                 alt=""
                 fill
                 sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"

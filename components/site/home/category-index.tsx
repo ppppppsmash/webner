@@ -1,5 +1,6 @@
 import { ArrowRightIcon } from "lucide-react";
 import Image from "next/image";
+import { imageSrc } from "@/lib/media-src";
 import Link from "next/link";
 import { Reveal } from "@/components/site/reveal";
 import { type Locale, pickText } from "@/lib/i18n/locales";
@@ -27,7 +28,7 @@ export function CategoryIndex({ d, locale, tree, products }: { d: PublicDictiona
             <Reveal as="li" key={c.id} className="border-b border-line">
               <Link href={localePath(locale, `/categories/${c.slug}`)} className="group flex items-center gap-4 py-5 md:gap-8 md:py-7">
                 <span className="relative size-16 shrink-0 overflow-hidden bg-paper-2 md:size-24">
-                  {image ? <Image src={image} alt="" fill sizes="96px" className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.06]" /> : null}
+                  {image ? <Image src={imageSrc(image)} alt="" fill sizes="96px" className="object-cover transition-transform duration-300 ease-out group-hover:scale-[1.06]" /> : null}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="font-display block text-2xl leading-tight text-brand underline-offset-4 group-hover:underline md:text-4xl">{pickText(c.name, locale)}</span>

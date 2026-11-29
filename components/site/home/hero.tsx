@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { imageSrc } from "@/lib/media-src";
 import Link from "next/link";
 import { type Locale, pickText } from "@/lib/i18n/locales";
 import { localePath } from "@/lib/i18n/paths";
@@ -54,7 +55,7 @@ export function Hero({ d, locale, imageUrl, products }: { d: PublicDictionary; l
                     style={{ "--rise-delay": `${150 + (c + i) * 80}ms` } as React.CSSProperties}
                   >
                     <Image
-                      src={p.images[0].url}
+                      src={imageSrc(p.images[0].url)}
                       alt=""
                       fill
                       priority={i < 2}
@@ -72,7 +73,7 @@ export function Hero({ d, locale, imageUrl, products }: { d: PublicDictionary; l
             {picks.slice(0, 6).map((p, i) => (
               <li key={p.id} className="w-[42%] shrink-0 sm:w-[28%]">
                 <Link href={localePath(locale, `/products/${p.slug}`)} className="relative block aspect-[4/5] overflow-hidden bg-paper-2">
-                  <Image src={p.images[0].url} alt={pickText(p.name, locale)} fill priority={i < 3} sizes="(min-width: 640px) 28vw, 42vw" className="object-cover" />
+                  <Image src={imageSrc(p.images[0].url)} alt={pickText(p.name, locale)} fill priority={i < 3} sizes="(min-width: 640px) 28vw, 42vw" className="object-cover" />
                 </Link>
               </li>
             ))}
@@ -87,7 +88,7 @@ export function Hero({ d, locale, imageUrl, products }: { d: PublicDictionary; l
 function PhotoHero({ d, locale, imageUrl }: { d: PublicDictionary; locale: Locale; imageUrl: string }) {
   return (
     <section className="on-dark relative isolate flex min-h-[34rem] items-center overflow-hidden bg-brand-deep text-paper lg:min-h-[min(46rem,calc(100svh-10.25rem))]">
-      <Image src={imageUrl} alt="" fill priority sizes="100vw" className="object-cover" />
+      <Image src={imageSrc(imageUrl)} alt="" fill priority sizes="100vw" className="object-cover" />
       <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-brand-deep/85 via-brand-deep/55 to-brand-deep/10" />
       <div className="relative z-10 mx-auto w-full max-w-6xl px-6 py-20">
         <h1 className="rise max-w-2xl text-[2.75rem] leading-[1.05] text-paper md:text-6xl xl:text-7xl">{d.hero.title}</h1>

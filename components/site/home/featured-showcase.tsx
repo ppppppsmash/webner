@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { imageSrc } from "@/lib/media-src";
 import Link from "next/link";
 import { ProductCard } from "@/components/site/product-card";
 import { Reveal } from "@/components/site/reveal";
@@ -32,7 +33,7 @@ export function FeaturedShowcase({ d, locale, products }: { d: PublicDictionary;
             <div className="relative aspect-[4/5] overflow-hidden bg-paper-2 sm:aspect-[3/2] lg:aspect-square">
               {leadImage ? (
                 <Image
-                  src={leadImage.url}
+                  src={imageSrc(leadImage.url)}
                   alt={leadImage.alt ?? leadName}
                   fill
                   sizes="(min-width: 1024px) 40vw, 100vw"
