@@ -13,6 +13,7 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { usePresenceEditing } from "@/components/management/presence";
 import { t } from "@/lib/i18n/admin";
 import { DEFAULT_SITE_THEME } from "@/lib/site-themes";
 import { NameColorField } from "./name-color-field";
@@ -54,6 +55,7 @@ export function SettingsForm({ initialData }: { initialData: SiteSettings }) {
   };
 
   const errors = form.formState.errors;
+  usePresenceEditing(form.formState.isDirty);
   // A field that failed may sit on a tab that is not showing: go to the first tab that has one.
   const onInvalid = (invalid: FieldErrors<SiteSettingsInput>) => {
     const target = TABS.find((item) => TAB_FIELDS[item.key].some((f) => invalid[f]));

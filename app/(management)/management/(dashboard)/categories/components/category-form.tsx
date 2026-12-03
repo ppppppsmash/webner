@@ -15,6 +15,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Category } from "@/db/schema";
+import { usePresenceEditing } from "@/components/management/presence";
 import { t } from "@/lib/i18n/admin";
 import { emptyLocalizedText, pickText } from "@/lib/i18n/locales";
 import { categoryFormSchema, type CategoryFormInput } from "@/lib/validation/category";
@@ -47,6 +48,7 @@ export function CategoryForm({ initialData, parents }: CategoryFormProps) {
       parentId: initialData?.parentId ?? null,
     },
   });
+  usePresenceEditing(form.formState.isDirty);
 
   const onSubmit = (values: CategoryFormInput) => {
     startTransition(async () => {

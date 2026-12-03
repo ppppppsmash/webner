@@ -28,6 +28,7 @@ import type { Category } from "@/db/schema";
 import { PRODUCT_BADGES, type ProductBadge } from "@/lib/product-badges";
 import type { ProductVisibility } from "@/lib/product-visibility";
 import { publicProductUrl } from "@/lib/public-url";
+import { usePresenceEditing } from "@/components/management/presence";
 import { t } from "@/lib/i18n/admin";
 import { DEFAULT_LOCALE, emptyLocalizedText, type Locale, pickText } from "@/lib/i18n/locales";
 import { localePath } from "@/lib/i18n/paths";
@@ -228,6 +229,7 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
   const onCancel = () => router.push("/management/products");
 
   const errors = form.formState.errors;
+  usePresenceEditing(form.formState.isDirty);
   const nameValue = form.watch("name") ?? emptyLocalizedText();
   const summaryValue = form.watch("summary") ?? emptyLocalizedText();
   const descriptionValue = form.watch("description") ?? emptyLocalizedText();
