@@ -26,7 +26,7 @@ export default auth((req) => {
   const { pathname } = req.nextUrl;
 
   // ---- Management: session required ---------------------------------------
-  if (pathname.startsWith("/management") || pathname.startsWith("/api/upload")) {
+  if (pathname.startsWith("/management") || pathname.startsWith("/api/upload") || pathname.startsWith("/api/presence")) {
     const isPublic = PUBLIC_MANAGEMENT_PATHS.some((re) => re.test(pathname));
     const isLoggedIn = Boolean(req.auth?.user);
 

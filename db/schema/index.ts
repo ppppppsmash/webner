@@ -59,6 +59,30 @@ export const admins = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Who has the management panel open right now, and on which screen: one row per
+// browser tab, refreshed by a heartbeat (app/api/presence/route.ts). Rows that are
+// not refreshed simply go stale; nothing here is history.
+// ---------------------------------------------------------------------------
+export const adminPresence = pgTable(
+  "admin_presence",
+  {
+    adminId: uuid("admin_id")
+      .notNull()
+      .references(() => admins.id, { onDelete: "cascade" }),
+    /** Random id kept in the tab's sessionStorage */
+    tabId: text("tab_id").notNull(),
+    /** Pathname of the screen, e.g. /management/products/<id> */
+    path: text("path").notNull(),
+    /** The form on that screen has unsaved changes */
+    editing: boolean("editing").notNull().default(false),
+    /** The tab is in the background (the heartbeat stops while it is) */
+    away: boolean("away").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.adminId, t.tabId] }), index("admin_presence_updated_idx").on(t.updatedAt)],
+);
+
+// ---------------------------------------------------------------------------
 // Categories: two levels (parent / child), names in 4 locales.
 // ---------------------------------------------------------------------------
 export const categories = pgTable(
