@@ -352,7 +352,7 @@ export const t = {
   },
   history: {
     title: "歷史紀錄",
-    description: "誰在什麼時候登入、做了哪些變更。紀錄只會新增，無法修改或刪除。",
+    description: "查看登入與操作的紀錄",
     tabOperations: "操作紀錄",
     tabLogins: "登入紀錄",
     time: "時間",
@@ -472,7 +472,6 @@ export const t = {
   presence: {
     online: (n: number) => `線上 ${n} 人`,
     title: "目前在線上的管理員",
-    hint: "顯示誰正開著後台、停留在哪個畫面。約每 15 秒更新一次。",
     you: "（您）",
     statusOnline: "線上",
     statusAway: "暫時離開",

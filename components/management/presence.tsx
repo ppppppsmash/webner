@@ -186,7 +186,6 @@ export function PresenceMenu() {
         <DropdownMenuGroup>
           <DropdownMenuLabel className="space-y-0.5">
             <p className="text-sm font-medium text-foreground">{t.presence.title}</p>
-            <p className="text-xs font-normal text-muted-foreground">{t.presence.hint}</p>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {others.length ? (
