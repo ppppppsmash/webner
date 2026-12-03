@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { AppHeader } from "@/components/management/app-header";
 import { AppSidebar } from "@/components/management/app-sidebar";
+import { PresenceNotice, PresenceProvider } from "@/components/management/presence";
 import { SidebarUser } from "@/components/management/sidebar-user";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,10 +25,15 @@ export default function DashboardLayout({ children }: LayoutProps<"/management">
         }
       />
       <SidebarInset className="min-h-0">
-        <AppHeader />
-        <div className="flex flex-1 flex-col">
-          <div className="w-full flex-1 space-y-6 px-4 py-6 lg:px-6">{children}</div>
-        </div>
+        <PresenceProvider>
+          <AppHeader />
+          <div className="flex flex-1 flex-col">
+            <div className="w-full flex-1 space-y-6 px-4 py-6 lg:px-6">
+              <PresenceNotice />
+              {children}
+            </div>
+          </div>
+        </PresenceProvider>
       </SidebarInset>
     </SidebarProvider>
   );

@@ -14,6 +14,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { getBreadcrumbs } from "@/lib/management-nav";
+import { PresenceMenu } from "./presence";
 import { ThemeToggle } from "./theme-toggle";
 
 function HeaderBreadcrumb() {
@@ -52,6 +53,7 @@ export function AppHeader() {
           <HeaderBreadcrumb />
         </Suspense>
         <div className="ml-auto flex items-center gap-2">
+          <PresenceMenu />
           <ThemeToggle />
         </div>
       </div>
