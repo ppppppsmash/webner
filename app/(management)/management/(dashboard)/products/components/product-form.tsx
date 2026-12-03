@@ -51,7 +51,7 @@ type TabKey = "basic" | "media" | "category" | "seo" | "settings";
 const TAB_FIELDS: Record<TabKey, Array<keyof ProductFormInput>> = {
   basic: ["name", "summary", "description"],
   media: ["images", "videos"],
-  category: ["categoryIds", "volume", "relatedIds"],
+  category: ["categoryIds", "volume", "itemName", "relatedIds"],
   seo: ["slug", "seoTitle", "seoDescription"],
   settings: ["externalUrl", "isFeatured", "visibility", "publishAt", "badge", "tags"],
 };
@@ -171,6 +171,7 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
       slug: initialData?.slug ?? "",
       categoryIds: initialData?.categories.map((c) => c.categoryId) ?? [],
       volume: initialData?.volume ?? "",
+      itemName: initialData?.itemName ?? "",
       externalUrl: initialData?.externalUrl ?? "",
       visibility: initialData?.visibility ?? "draft",
       publishAt: toDateTimeLocal(initialData?.publishAt ?? null),
@@ -391,6 +392,22 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
                     <FieldLabel htmlFor="volume">{t.products.volume}</FieldLabel>
                     <Input id="volume" {...form.register("volume")} disabled={pending} placeholder={t.products.volumePlaceholder} />
                     <FieldError errors={[errors.volume]} />
+                  </Field>
+
+                  <Field data-invalid={Boolean(errors.itemName) || undefined}>
+                    <FieldLabel htmlFor="itemName">
+                      {t.products.itemName}
+                      <span className="font-normal text-muted-foreground">（{t.common.optional}）</span>
+                    </FieldLabel>
+                    <Input
+                      id="itemName"
+                      {...form.register("itemName")}
+                      disabled={pending}
+                      placeholder={t.products.itemNamePlaceholder}
+                      maxLength={PRODUCT_LIMITS.itemName}
+                    />
+                    <FieldDescription>{t.products.itemNameHint}</FieldDescription>
+                    <FieldError errors={[errors.itemName]} />
                   </Field>
 
                   <Controller

@@ -37,6 +37,8 @@ export type ProductColumn = {
   imageUrl: string | null;
   category: string;
   volume: string;
+  /** The client's own item name (品項); searchable, shown under the name */
+  itemName: string;
   visibility: ProductVisibility;
   scheduledAt: string | null;
   isFeatured: boolean;
@@ -106,6 +108,7 @@ function SortableRow({ row, position, isFirst, isLast, disabled, onMove }: RowPr
           <span className="text-xs text-muted-foreground">
             {[row.nameDe !== row.name ? row.nameDe : null, row.volume].filter(Boolean).join(" · ")}
           </span>
+          {row.itemName ? <span className="text-xs text-muted-foreground/80">{row.itemName}</span> : null}
           {row.tags.length ? (
             <span className="mt-1 flex flex-wrap gap-1">
               {row.tags.map((tag) => (
@@ -180,7 +183,7 @@ export function ProductsTable({ data }: { data: ProductColumn[] }) {
     return ordered.filter(
       (d) =>
         (filter === "all" || d.visibility === filter) &&
-        (!q || [d.name, d.nameDe, d.slug, ...d.tags].some((s) => s.toLowerCase().includes(q))),
+        (!q || [d.name, d.nameDe, d.slug, d.itemName, ...d.tags].some((s) => s.toLowerCase().includes(q))),
     );
   }, [ordered, filter, query]);
 

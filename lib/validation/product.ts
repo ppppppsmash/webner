@@ -16,8 +16,8 @@ export const productVideoSchema = z.object({
   title: z.string().trim().max(200).default(""),
 });
 
-/** Character limits shown as counters in the form */
-export const PRODUCT_LIMITS = { summary: 300, seoTitle: 60, seoDescription: 160, tag: 30, tags: 20, categories: 20 } as const;
+/** Character limits: shown as counters in the form, and enforced by the Excel import */
+export const PRODUCT_LIMITS = { summary: 300, seoTitle: 60, seoDescription: 160, tag: 30, tags: 20, categories: 20, itemName: 100 } as const;
 const SUMMARY_MAX = PRODUCT_LIMITS.summary;
 
 export const productFormSchema = z.object({
@@ -36,6 +36,8 @@ export const productFormSchema = z.object({
   /** Ordered; first = main category (breadcrumbs). Empty = uncategorised. */
   categoryIds: z.array(z.uuid()).max(PRODUCT_LIMITS.categories).default([]),
   volume: z.string().trim().max(100).default(""),
+  /** The client's own item name (品項). Management only; the Excel import matches products by it. */
+  itemName: z.string().trim().max(PRODUCT_LIMITS.itemName).default(""),
   externalUrl: z
     .string()
     .trim()

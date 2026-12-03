@@ -96,6 +96,11 @@ export const products = pgTable(
     seoDescription: localizedJson("seo_description"),
     /** e.g. "100ml" */
     volume: text("volume"),
+    /**
+     * The client's own name of the item (品項, e.g. "webner玫瑰精油原液 30ml"). Management only, never shown on the public site.
+     * The Excel import recognises an already registered product by it, hence unique.
+     */
+    itemName: text("item_name").unique(),
     /** Link to the product page on the existing shop (japanaceshop.com). */
     externalUrl: text("external_url"),
     visibility: productVisibilityEnum("visibility").notNull().default("draft"),

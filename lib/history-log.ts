@@ -174,6 +174,7 @@ export async function productSnapshot(id: string): Promise<{ label: string; snap
       videos: p.videos.map((v) => (v.title ? `${v.title}（${v.kind === "embed" ? v.url : baseName(v.url)}）` : v.kind === "embed" ? v.url : baseName(v.url))),
       categories: p.categories.map((c) => historyLabel(c.category.name)),
       volume: p.volume,
+      itemName: p.itemName,
       externalUrl: p.externalUrl,
       slug: p.slug,
       ...localized("seoTitle", p.seoTitle),

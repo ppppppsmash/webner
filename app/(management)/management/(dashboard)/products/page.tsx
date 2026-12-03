@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PlusIcon } from "lucide-react";
+import { FileSpreadsheetIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { PageSuspense } from "@/components/management/page-suspense";
 import { PageHeader } from "@/components/management/page-header";
@@ -24,6 +24,7 @@ async function ProductsContent() {
       .map(({ category: c }) => [c.parent ? pickText(c.parent.name, "zh-TW") : null, pickText(c.name, "zh-TW")].filter(Boolean).join(" › "))
       .join("、"),
     volume: p.volume ?? "",
+    itemName: p.itemName ?? "",
     visibility: p.visibility,
     scheduledAt: p.visibility === "published" && p.publishAt && p.publishAt > new Date() ? formatDateTime(p.publishAt) : null,
     isFeatured: p.isFeatured,
@@ -38,10 +39,16 @@ async function ProductsContent() {
         title={t.products.count(data.length)}
         description={t.products.listDescription}
         action={
-          <Button nativeButton={false} render={<Link href="/management/products/new" />}>
-            <PlusIcon data-icon="inline-start" />
-            {t.products.addNew}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" nativeButton={false} render={<Link href="/management/products/import" />}>
+              <FileSpreadsheetIcon data-icon="inline-start" />
+              {t.productImport.title}
+            </Button>
+            <Button nativeButton={false} render={<Link href="/management/products/new" />}>
+              <PlusIcon data-icon="inline-start" />
+              {t.products.addNew}
+            </Button>
+          </div>
         }
       />
       <ProductsTable data={data} />

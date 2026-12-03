@@ -36,6 +36,14 @@ export async function saveProduct(input: ProductFormInput): Promise<ActionResult
   });
   if (slugTaken) return fail(t.products.slugTaken, "slug");
 
+  if (data.itemName) {
+    const itemNameTaken = await db.query.products.findFirst({
+      where: data.id ? and(eq(products.itemName, data.itemName), ne(products.id, data.id)) : eq(products.itemName, data.itemName),
+      columns: { id: true },
+    });
+    if (itemNameTaken) return fail(t.products.itemNameTaken, "itemName");
+  }
+
   const values = {
     name,
     summary: compactLocalized(data.summary),
@@ -44,6 +52,7 @@ export async function saveProduct(input: ProductFormInput): Promise<ActionResult
     description: compactRichText(data.description),
     slug,
     volume: data.volume || null,
+    itemName: data.itemName || null,
     externalUrl: data.externalUrl || null,
     visibility: data.visibility,
     publishAt: data.publishAt ? new Date(data.publishAt) : null,
