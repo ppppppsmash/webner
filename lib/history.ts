@@ -16,6 +16,7 @@ export const OPERATION_ACTIONS = [
   "product.delete",
   "product.visibility",
   "product.reorder",
+  "product.import",
   "category.create",
   "category.update",
   "category.delete",

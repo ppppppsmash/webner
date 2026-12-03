@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 interface FileDropZoneProps {
   /** Which kinds of files may be dropped here */
   accept: UploadKind[];
+  /** Other files than images / videos (e.g. an Excel sheet): decides instead of `accept` */
+  match?: (file: File) => boolean;
   /** false = only the first dropped file is used */
   multiple?: boolean;
   disabled?: boolean;
@@ -28,7 +30,7 @@ const isFileDrag = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? [
  * Wraps an upload control so files can also be dropped on it from the desktop.
  * Only reacts to file drags, so it does not interfere with the sortable lists inside it.
  */
-export function FileDropZone({ accept, multiple = true, disabled, onFiles, hint, framed = true, className, children }: FileDropZoneProps) {
+export function FileDropZone({ accept, match, multiple = true, disabled, onFiles, hint, framed = true, className, children }: FileDropZoneProps) {
   const [over, setOver] = useState(false);
   // dragenter / dragleave also fire for child elements; count them to know when the pointer really left.
   const depth = useRef(0);
@@ -45,7 +47,7 @@ export function FileDropZone({ accept, multiple = true, disabled, onFiles, hint,
     reset();
     if (disabled) return;
     const dropped = Array.from(e.dataTransfer.files);
-    const accepted = dropped.filter((f) => accept.some((kind) => f.type.startsWith(`${kind}/`)));
+    const accepted = dropped.filter((f) => (match ? match(f) : accept.some((kind) => f.type.startsWith(`${kind}/`))));
     for (const f of dropped) if (!accepted.includes(f)) toast.error(`${f.name}: ${t.upload.invalidType}`);
     if (accepted.length) onFiles(multiple ? accepted : accepted.slice(0, 1));
   };

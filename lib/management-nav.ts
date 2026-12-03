@@ -22,6 +22,7 @@ export const managementNav: NavItem[] = [
     items: [
       { title: t.products.filterAll, url: "/management/products" },
       { title: t.products.addNew, url: "/management/products/new" },
+      { title: t.productImport.title, url: "/management/products/import" },
     ],
   },
   {
