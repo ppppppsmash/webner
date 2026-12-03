@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 import { authConfig } from "./auth.config";
 import { activateByGoogle, findAdminByEmail, markLogin, normalizeEmail } from "./lib/auth/admins";
+import { loginBlock } from "./lib/auth/login-limit";
 import { recordHistory } from "./lib/history-log";
 import type { LoginFailReason } from "./lib/history";
 
@@ -36,6 +37,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           });
           return null;
         };
+        // Checked before the password, so a locked account stays locked even for the right password.
+        if (await loginBlock(normalizeEmail(parsed.data.email))) return refuse("rate_limited");
         if (!admin) return refuse("unknown_email");
         if (admin.status === "disabled") return refuse("disabled");
         if (admin.status !== "active" || !admin.passwordHash) return refuse("not_activated");

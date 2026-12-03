@@ -87,7 +87,8 @@ export interface HistoryEntry {
   reason?: LoginFailReason;
 }
 
-async function requestMeta() {
+/** IP address and browser of the current request (null outside a request, or when unknown). */
+export async function requestInfo() {
   try {
     const h = await headers();
     const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
@@ -104,7 +105,7 @@ async function requestMeta() {
  */
 export async function recordHistory(entry: HistoryEntry): Promise<void> {
   try {
-    const meta = await requestMeta();
+    const meta = await requestInfo();
     await db.insert(activityLogs).values({
       kind: isAuthAction(entry.action) ? "auth" : "operation",
       action: entry.action,

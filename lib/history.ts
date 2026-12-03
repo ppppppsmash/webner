@@ -44,7 +44,7 @@ export const LOGIN_METHODS = ["password", "google"] as const;
 export type LoginMethod = (typeof LOGIN_METHODS)[number];
 
 /** Why a login was refused. */
-export const LOGIN_FAIL_REASONS = ["unknown_email", "wrong_password", "disabled", "not_activated"] as const;
+export const LOGIN_FAIL_REASONS = ["unknown_email", "wrong_password", "disabled", "not_activated", "rate_limited"] as const;
 export type LoginFailReason = (typeof LOGIN_FAIL_REASONS)[number];
 
 /**

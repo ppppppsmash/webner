@@ -71,6 +71,7 @@ export const t = {
     notInvited: "此帳號尚未受邀，請聯絡管理員",
     disabled: "此帳號已停用",
     error: "登入失敗，請再試一次",
+    tooMany: (minutes: number) => `嘗試次數過多，請於 ${minutes} 分鐘後再試`,
   },
   invite: {
     title: "設定密碼",
@@ -417,6 +418,7 @@ export const t = {
       wrong_password: "密碼錯誤",
       disabled: "帳號已停用",
       not_activated: "帳號尚未完成註冊",
+      rate_limited: "嘗試次數過多，已暫時鎖定",
     } as const,
     fields: {
       name: "名稱",
