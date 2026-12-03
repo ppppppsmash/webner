@@ -9,6 +9,7 @@ import { admins } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { normalizeEmail } from "@/lib/auth/admins";
 import { requireAdmin, requireOwner } from "@/lib/auth/guard";
+import { adminSnapshot, diffSnapshots, recordHistory } from "@/lib/history-log";
 import { t } from "@/lib/i18n/admin";
 import { countAdmins } from "@/lib/queries/admins";
 import {
@@ -61,6 +62,12 @@ export async function inviteAdmin(input: InviteAdminInput): Promise<ActionResult
       invitedById: me.id,
     })
     .returning({ id: admins.id });
+  await recordHistory({
+    action: "admin.invite",
+    actor: me,
+    target: { type: "admin", id: row.id, label: email },
+    changes: diffSnapshots({}, { email, name: parsed.data.name || null, role: parsed.data.role }),
+  });
 
   revalidatePath(PATH);
   return ok({ id: row.id, inviteUrl: await inviteUrl(token) });
@@ -68,7 +75,7 @@ export async function inviteAdmin(input: InviteAdminInput): Promise<ActionResult
 
 /** Owner-only: issues a fresh invitation link (for invited accounts, or to let an active user reset a password). */
 export async function regenerateInvite(id: string): Promise<ActionResult<{ inviteUrl: string }>> {
-  await requireOwner();
+  const me = await requireOwner();
   const target = await db.query.admins.findFirst({ where: eq(admins.id, id) });
   if (!target) return fail(t.common.somethingWentWrong);
   if (target.status === "disabled") return fail(t.admins.statusDisabled);
@@ -78,6 +85,7 @@ export async function regenerateInvite(id: string): Promise<ActionResult<{ invit
     .update(admins)
     .set({ inviteToken: token, inviteExpiresAt: new Date(Date.now() + INVITE_TTL_MS) })
     .where(eq(admins.id, id));
+  await recordHistory({ action: "admin.reinvite", actor: me, target: { type: "admin", id, label: target.email } });
   revalidatePath(PATH);
   return ok({ inviteUrl: await inviteUrl(token) });
 }
@@ -90,6 +98,14 @@ export async function setAdminStatus(id: string, status: "active" | "disabled"):
   if (target.role === "owner") return fail(t.admins.cannotEditOwner);
 
   await db.update(admins).set({ status }).where(eq(admins.id, id));
+  if (target.status !== status) {
+    await recordHistory({
+      action: status === "disabled" ? "admin.disable" : "admin.enable",
+      actor: me,
+      target: { type: "admin", id, label: target.email },
+      changes: [{ field: "status", before: target.status, after: status }],
+    });
+  }
   revalidatePath(PATH);
   return ok(undefined);
 }
@@ -102,6 +118,12 @@ export async function deleteAdmin(id: string): Promise<ActionResult> {
   if (target.role === "owner") return fail(t.admins.cannotEditOwner);
 
   await db.delete(admins).where(eq(admins.id, id));
+  await recordHistory({
+    action: "admin.delete",
+    actor: me,
+    target: { type: "admin", id, label: target.email },
+    changes: diffSnapshots(adminSnapshot(target), {}),
+  });
   revalidatePath(PATH);
   return ok(undefined);
 }
@@ -124,6 +146,14 @@ export async function acceptInvite(input: SetPasswordInput): Promise<ActionResul
     .update(admins)
     .set({ passwordHash, status: "active", inviteToken: null, inviteExpiresAt: null })
     .where(eq(admins.id, target.id));
+  // The invited person is not logged in yet: the account itself is recorded as the one who did it.
+  await recordHistory({
+    action: "admin.activate",
+    actor: target,
+    target: { type: "admin", id: target.id, label: target.email },
+    method: "password",
+    changes: target.status === "active" ? [] : [{ field: "status", before: target.status, after: "active" }],
+  });
 
   return ok(undefined);
 }
