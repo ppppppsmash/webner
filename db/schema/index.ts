@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { LocalizedText } from "@/lib/i18n/locales";
 import { PRODUCT_BADGES } from "@/lib/product-badges";
+import type { HistoryAction, HistoryDetails, HistoryKind, HistoryTarget } from "@/lib/history";
 import { PRODUCT_VISIBILITIES } from "@/lib/product-visibility";
 import type { StatKind } from "@/lib/view-stats";
 
@@ -228,6 +229,36 @@ export const viewStats = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// History of the management panel: logins and every change an administrator makes.
+// Rows are only ever inserted (lib/history-log.ts). Who and what are copied as text and
+// are not foreign keys, so the history stays readable after an account or a product is deleted.
+// ---------------------------------------------------------------------------
+export const activityLogs = pgTable(
+  "activity_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    createdAt: timestamps.createdAt,
+    kind: text("kind").$type<HistoryKind>().notNull(),
+    action: text("action").$type<HistoryAction>().notNull(),
+    actorId: uuid("actor_id"),
+    /** For a failed login: the address that was typed, even when no such account exists */
+    actorEmail: text("actor_email"),
+    actorName: text("actor_name"),
+    targetType: text("target_type").$type<HistoryTarget>(),
+    targetId: text("target_id"),
+    /** Name of the product / category / file / account at the time */
+    targetLabel: text("target_label"),
+    details: jsonb("details")
+      .$type<HistoryDetails>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+  },
+  (t) => [index("activity_logs_kind_created_idx").on(t.kind, t.createdAt), index("activity_logs_actor_idx").on(t.actorId)],
+);
+
+// ---------------------------------------------------------------------------
 // Relations
 // ---------------------------------------------------------------------------
 export const categoriesRelations = relations(categories, ({ one, many }) => ({
@@ -272,4 +303,5 @@ export type ProductImage = typeof productImages.$inferSelect;
 export type ProductVideo = typeof productVideos.$inferSelect;
 export type ProductRelation = typeof productRelations.$inferSelect;
 export type Media = typeof media.$inferSelect;
+export type ActivityLog = typeof activityLogs.$inferSelect;
 export type MediaKind = (typeof mediaKindEnum.enumValues)[number];
