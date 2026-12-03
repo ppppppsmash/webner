@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { productCategories, productImages, productRelations, products, productVideos } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { requireAdmin } from "@/lib/auth/guard";
+import { diffSnapshots, findMove, historyLabel, productSnapshot, recordHistory } from "@/lib/history-log";
 import { t } from "@/lib/i18n/admin";
 import { slugFromName } from "@/lib/slug";
 import type { ProductVisibility } from "@/lib/product-visibility";
@@ -18,7 +19,7 @@ import { productFormSchema, type ProductFormInput } from "@/lib/validation/produ
 const PATH = "/management/products";
 
 export async function saveProduct(input: ProductFormInput): Promise<ActionResult<{ id: string }>> {
-  await requireAdmin();
+  const me = await requireAdmin();
 
   const parsed = productFormSchema.safeParse(input);
   if (!parsed.success) {
@@ -50,6 +51,8 @@ export async function saveProduct(input: ProductFormInput): Promise<ActionResult
     badge: data.badge,
     tags: [...new Set(data.tags.map((tag) => tag.trim()).filter(Boolean))],
   };
+
+  const before = data.id ? await productSnapshot(data.id) : null;
 
   const id = await db.transaction(async (tx) => {
     let productId = data.id;
@@ -106,6 +109,14 @@ export async function saveProduct(input: ProductFormInput): Promise<ActionResult
     return productId as string;
   });
 
+  const after = await productSnapshot(id);
+  await recordHistory({
+    action: before ? "product.update" : "product.create",
+    actor: me,
+    target: { type: "product", id, label: after?.label ?? historyLabel(name) },
+    changes: diffSnapshots(before?.snapshot ?? {}, after?.snapshot ?? {}),
+  });
+
   revalidatePath(PATH);
   revalidatePath(`${PATH}/${id}`);
   updateTag(CACHE_TAGS.products);
@@ -114,11 +125,20 @@ export async function saveProduct(input: ProductFormInput): Promise<ActionResult
 }
 
 export async function deleteProduct(id: string): Promise<ActionResult> {
-  await requireAdmin();
+  const me = await requireAdmin();
+  const before = await productSnapshot(id);
 
   // Uploaded files stay in the media library (they may be reused by other products);
   // they are removed from the library page instead.
   await db.delete(products).where(eq(products.id, id));
+  if (before) {
+    await recordHistory({
+      action: "product.delete",
+      actor: me,
+      target: { type: "product", id, label: before.label },
+      changes: diffSnapshots(before.snapshot, {}),
+    });
+  }
 
   revalidatePath(PATH);
   updateTag(CACHE_TAGS.products);
@@ -131,14 +151,14 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
  * Positions are renumbered 0..n-1, so there are never gaps or duplicates.
  */
 export async function reorderProducts(orderedIds: string[]): Promise<ActionResult> {
-  await requireAdmin();
+  const me = await requireAdmin();
   const parsed = z.array(z.uuid()).max(5000).safeParse(orderedIds);
   if (!parsed.success) return fail(t.common.somethingWentWrong);
   const given = [...new Set(parsed.data)];
 
-  await db.transaction(async (tx) => {
+  const moved = await db.transaction(async (tx) => {
     const current = await tx
-      .select({ id: products.id })
+      .select({ id: products.id, name: products.name })
       .from(products)
       .orderBy(asc(products.sortOrder), desc(products.createdAt));
     const known = new Set(current.map((r) => r.id));
@@ -146,7 +166,7 @@ export async function reorderProducts(orderedIds: string[]): Promise<ActionResul
     const listed = new Set(wanted);
     // Products the list did not know about (created in the meantime) stay in front, like any new product.
     const next = [...current.map((r) => r.id).filter((id) => !listed.has(id)), ...wanted];
-    if (!next.length) return;
+    if (!next.length) return null;
     const rows = sql.join(
       next.map((id, i) => sql`(${id}::uuid, ${i}::int)`),
       sql`, `,
@@ -155,7 +175,21 @@ export async function reorderProducts(orderedIds: string[]): Promise<ActionResul
     await tx.execute(
       sql`update ${products} set sort_order = v.ord from (values ${rows}) as v(id, ord) where ${products.id} = v.id and ${products.sortOrder} <> v.ord`,
     );
+    const move = findMove(
+      current.map((r) => r.id),
+      next,
+    );
+    return move && { ...move, label: historyLabel(current.find((r) => r.id === move.id)?.name) };
   });
+
+  if (moved) {
+    await recordHistory({
+      action: "product.reorder",
+      actor: me,
+      target: { type: "product", id: moved.id, label: moved.label || null },
+      changes: moved.id ? [{ field: "position", before: String(moved.from), after: String(moved.to) }] : [],
+    });
+  }
 
   revalidatePath(PATH);
   updateTag(CACHE_TAGS.products);
@@ -163,9 +197,18 @@ export async function reorderProducts(orderedIds: string[]): Promise<ActionResul
 }
 
 export async function setProductVisibility(id: string, visibility: ProductVisibility): Promise<ActionResult> {
-  await requireAdmin();
+  const me = await requireAdmin();
   if (!PRODUCT_VISIBILITIES.includes(visibility)) return fail(t.common.somethingWentWrong);
+  const before = await db.query.products.findFirst({ where: eq(products.id, id), columns: { name: true, visibility: true } });
   await db.update(products).set({ visibility }).where(eq(products.id, id));
+  if (before && before.visibility !== visibility) {
+    await recordHistory({
+      action: "product.visibility",
+      actor: me,
+      target: { type: "product", id, label: historyLabel(before.name) },
+      changes: [{ field: "visibility", before: before.visibility, after: visibility }],
+    });
+  }
   revalidatePath(PATH);
   updateTag(CACHE_TAGS.products);
   updateTag(CACHE_TAGS.product(id));
