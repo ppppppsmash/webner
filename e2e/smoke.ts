@@ -382,6 +382,36 @@ async function main() {
     await page.getByText("帳號已刪除").waitFor();
     log("invitee disabled and deleted");
 
+    // --- history: every step above left a line ------------------------------
+    await page.goto(`${BASE_URL}/management/history`);
+    const hrow = (text: string) => page.getByTestId("history-row").filter({ hasText: text });
+    await hrow("刪除管理員").filter({ hasText: inviteeEmail }).first().waitFor();
+    await hrow("邀請管理員").filter({ hasText: inviteeEmail }).first().waitFor();
+    await hrow("啟用帳號").filter({ hasText: inviteeEmail }).first().waitFor();
+    for (const action of ["新增分類", "新增商品", "更新設定", "上傳檔案"]) {
+      if (!(await hrow(action).count())) throw new Error(`history has no "${action}" line`);
+    }
+    // details: the invitation shows the address and the role that were entered
+    await hrow("邀請管理員").filter({ hasText: inviteeEmail }).first().click();
+    const details = page.getByTestId("history-details").first();
+    await details.getByText("電子郵件").waitFor();
+    await details.getByText("IP 位址").waitFor();
+    await shot(page, "08b-history-operations");
+    // filter by type
+    await page.getByRole("combobox", { name: "種類" }).click();
+    await page.getByRole("option", { name: "管理員" }).click();
+    await page.waitForURL(/type=admin/);
+    await hrow("刪除管理員").first().waitFor();
+    if (await hrow("新增商品").count()) throw new Error("type filter did not narrow the history");
+    // logins: the wrong password at the start, the login, and the invitee's login
+    await page.getByRole("tab", { name: "登入紀錄" }).click();
+    await page.waitForURL(/tab=logins/);
+    await hrow("登入失敗").filter({ hasText: "密碼錯誤" }).filter({ hasText: EMAIL }).first().waitFor();
+    await hrow("登入成功").filter({ hasText: EMAIL }).first().waitFor();
+    await hrow("登入成功").filter({ hasText: inviteeEmail }).first().waitFor();
+    await shot(page, "08c-history-logins");
+    log("history lists operations (with details) and logins");
+
     // --- dashboard ----------------------------------------------------------
     await page.goto(`${BASE_URL}/management`);
     await page.getByText("商品總數").waitFor();
