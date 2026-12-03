@@ -462,6 +462,26 @@ async function main() {
     // a non-owner must not see the invite button
     if (await gpage.getByRole("button", { name: "邀請管理員" }).count()) throw new Error("invitee can see owner controls");
     log("invitee set password, logged in, owner controls hidden");
+
+    // --- presence: the two see each other, and a warning on a shared edit screen ---
+    await gpage.goto(`${BASE_URL}/management/settings`);
+    await gpage.waitForLoadState("networkidle");
+    await page.goto(`${BASE_URL}/management/settings`);
+    const notice = page.getByTestId("presence-notice");
+    await notice.getByText("E2E Invitee 也開著這個畫面").waitFor();
+    await page.getByTestId("presence-menu").getByText("線上 2 人").waitFor();
+    await page.getByTestId("presence-menu").click();
+    await page.getByTestId("presence-user").filter({ hasText: "E2E Invitee" }).getByText("設定").waitFor();
+    await page.keyboard.press("Escape");
+    // unsaved changes on the other side turn the warning into "is editing" (reported at once, seen on the next heartbeat)
+    await gpage.fill("#siteName", `presence ${stamp}`);
+    await notice.getByText("E2E Invitee 正在編輯這個畫面").waitFor({ timeout: 30_000 });
+    await shot(page, "08a-presence");
+    // on another screen there is no warning
+    await page.goto(`${BASE_URL}/management/media`);
+    await page.getByTestId("presence-menu").getByText("線上 2 人").waitFor();
+    if (await page.getByTestId("presence-notice").count()) throw new Error("presence warning shown on a screen nobody shares");
+    log("presence: online list, shared-screen warning, editing state");
     await guest.close();
 
     // owner: disable, then delete the invitee
