@@ -3,7 +3,9 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 import { authConfig } from "./auth.config";
-import { activateByGoogle, findAdminByEmail, markLogin } from "./lib/auth/admins";
+import { activateByGoogle, findAdminByEmail, markLogin, normalizeEmail } from "./lib/auth/admins";
+import { recordHistory } from "./lib/history-log";
+import type { LoginFailReason } from "./lib/history";
 
 const credentialsSchema = z.object({
   email: z.email(),
@@ -24,12 +26,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!parsed.success) return null;
 
         const admin = await findAdminByEmail(parsed.data.email);
-        if (!admin || admin.status !== "active" || !admin.passwordHash) return null;
+        const refuse = async (reason: LoginFailReason) => {
+          // The address that was typed is kept even when no such account exists; the password never is.
+          await recordHistory({
+            action: "login.failed",
+            actor: admin ?? { email: normalizeEmail(parsed.data.email) },
+            method: "password",
+            reason,
+          });
+          return null;
+        };
+        if (!admin) return refuse("unknown_email");
+        if (admin.status === "disabled") return refuse("disabled");
+        if (admin.status !== "active" || !admin.passwordHash) return refuse("not_activated");
 
         const ok = await bcrypt.compare(parsed.data.password, admin.passwordHash);
-        if (!ok) return null;
+        if (!ok) return refuse("wrong_password");
 
         await markLogin(admin.id);
+        await recordHistory({ action: "login.success", actor: admin, method: "password" });
         return {
           id: admin.id,
           email: admin.email,
@@ -50,13 +65,30 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
       // Allow-list: only invited admins may log in with Google.
       const admin = await findAdminByEmail(email);
-      if (!admin || admin.status === "disabled") return false;
+      if (!admin || admin.status === "disabled") {
+        await recordHistory({
+          action: "login.failed",
+          actor: admin ?? { email: normalizeEmail(email), name: profile?.name },
+          method: "google",
+          reason: admin ? "disabled" : "unknown_email",
+        });
+        return false;
+      }
 
       if (admin.status === "invited") {
         await activateByGoogle(admin.id, { name: profile?.name, image: profile?.picture as string | undefined });
+        await recordHistory({
+          action: "admin.activate",
+          actor: admin,
+          target: { type: "admin", id: admin.id, label: admin.email },
+          method: "google",
+          changes: [{ field: "status", before: "invited", after: "active" }],
+        });
       } else {
         await markLogin(admin.id, { name: profile?.name, image: profile?.picture as string | undefined });
       }
+
+      await recordHistory({ action: "login.success", actor: { ...admin, name: admin.name ?? profile?.name }, method: "google" });
 
       // Hand the database identity to the jwt callback.
       user.id = admin.id;

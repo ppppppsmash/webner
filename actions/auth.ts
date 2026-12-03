@@ -1,7 +1,8 @@
 "use server";
 
 import { AuthError } from "next-auth";
-import { signIn, signOut } from "@/auth";
+import { auth, signIn, signOut } from "@/auth";
+import { recordHistory } from "@/lib/history-log";
 import { t } from "@/lib/i18n/admin";
 import { findAdminByEmail } from "@/lib/auth/admins";
 
@@ -41,5 +42,7 @@ export async function loginWithGoogle(formData: FormData) {
 }
 
 export async function logout() {
+  const session = await auth();
+  if (session?.user?.id) await recordHistory({ action: "logout", actor: session.user });
   await signOut({ redirectTo: "/management/login" });
 }
