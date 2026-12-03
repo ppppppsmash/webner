@@ -44,10 +44,30 @@ async function main() {
     await page.getByText("電子郵件或密碼不正確").waitFor();
     log("wrong password is rejected");
 
+    // --- login limit: 10 wrong passwords lock the address for that IP ----------
+    // A made-up IP and address, so repeated runs never lock the real login used by this test.
+    const lockedEmail = `e2e-locked-${Date.now().toString(36)}@example.com`;
+    const lockedIp = `198.51.100.${1 + Math.floor(Math.random() * 250)}`;
+    const attacker = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": lockedIp } });
+    const apage = await attacker.newPage();
+    await apage.goto(`${BASE_URL}/management/login`);
+    for (let attempt = 1; attempt <= 11; attempt++) {
+      await apage.fill("#email", lockedEmail);
+      await apage.fill("#password", `wrong-${attempt}`);
+      // the message of the previous attempt is still on screen: wait for this attempt's answer before reading it
+      const answered = apage.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/management/login"));
+      await apage.click('button[type="submit"]');
+      await answered;
+      await apage.getByText(attempt < 10 ? "電子郵件或密碼不正確" : "嘗試次數過多").waitFor();
+      if (attempt < 10 && (await apage.getByText("嘗試次數過多").count())) throw new Error(`locked too early (attempt ${attempt})`);
+    }
+    await attacker.close();
+    log("login is locked after 10 wrong passwords");
+
     await page.fill("#password", PASSWORD);
     await page.click('button[type="submit"]');
     await page.waitForURL(/\/management\/products$/);
-    log("login ok");
+    log("login ok (other addresses and IPs are not affected by the lock)");
     await shot(page, "02-products-empty");
 
     // --- category -----------------------------------------------------------
@@ -409,6 +429,7 @@ async function main() {
     await hrow("登入失敗").filter({ hasText: "密碼錯誤" }).filter({ hasText: EMAIL }).first().waitFor();
     await hrow("登入成功").filter({ hasText: EMAIL }).first().waitFor();
     await hrow("登入成功").filter({ hasText: inviteeEmail }).first().waitFor();
+    await hrow("登入失敗").filter({ hasText: "已暫時鎖定" }).filter({ hasText: lockedEmail }).first().waitFor();
     await shot(page, "08c-history-logins");
     log("history lists operations (with details) and logins");
 
