@@ -1,4 +1,4 @@
-import { FolderTreeIcon, ImagesIcon, LayoutDashboardIcon, type LucideIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { FolderTreeIcon, HistoryIcon, ImagesIcon, LayoutDashboardIcon, type LucideIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import { t } from "@/lib/i18n/admin";
 
 export interface NavSubItem {
@@ -35,6 +35,7 @@ export const managementNav: NavItem[] = [
   },
   { title: t.nav.media, url: "/management/media", icon: ImagesIcon },
   { title: t.nav.admins, url: "/management/admins", icon: UsersIcon },
+  { title: t.nav.history, url: "/management/history", icon: HistoryIcon },
   { title: t.nav.settings, url: "/management/settings", icon: SettingsIcon },
 ];
 
