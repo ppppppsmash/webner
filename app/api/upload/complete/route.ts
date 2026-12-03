@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/db";
 import { media } from "@/db/schema";
+import { diffSnapshots, mediaSnapshot, recordHistory } from "@/lib/history-log";
 import { getStorage, STORAGE_KEY_PATTERN, UPLOAD_LIMITS, type UploadKind } from "@/lib/storage";
 
 /**
@@ -43,5 +44,11 @@ export async function POST(req: NextRequest) {
     .values({ kind, key, url, fileName: fileName || null, contentType, size: info.size })
     .onConflictDoUpdate({ target: media.key, set: { size: info.size } })
     .returning({ id: media.id });
+  await recordHistory({
+    action: "media.upload",
+    actor: session.user,
+    target: { type: "media", id: row.id, label: fileName || key },
+    changes: diffSnapshots({}, mediaSnapshot({ kind, fileName: fileName || null, contentType, size: info.size, url })),
+  });
   return Response.json({ key, url, contentType, size: info.size, id: row.id }, { status: 201 });
 }

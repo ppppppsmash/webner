@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { media } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { requireAdmin } from "@/lib/auth/guard";
+import { diffSnapshots, mediaSnapshot, recordHistory } from "@/lib/history-log";
 import { t } from "@/lib/i18n/admin";
 import { getMediaUsage } from "@/lib/queries/media";
 import { getStorage } from "@/lib/storage";
@@ -14,7 +15,7 @@ const PATH = "/management/media";
 
 /** Deletes a library file (storage + row). Refused while any product still references it. */
 export async function deleteMedia(id: string): Promise<ActionResult> {
-  await requireAdmin();
+  const me = await requireAdmin();
   const row = await db.query.media.findFirst({ where: eq(media.id, id) });
   if (!row) return ok(undefined);
 
@@ -23,6 +24,12 @@ export async function deleteMedia(id: string): Promise<ActionResult> {
 
   await getStorage().delete(row.key);
   await db.delete(media).where(eq(media.id, id));
+  await recordHistory({
+    action: "media.delete",
+    actor: me,
+    target: { type: "media", id, label: row.fileName ?? row.key },
+    changes: diffSnapshots(mediaSnapshot(row), {}),
+  });
   revalidatePath(PATH);
   return ok(undefined);
 }
