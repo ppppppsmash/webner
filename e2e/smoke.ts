@@ -8,6 +8,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium, type Page } from "playwright";
+import { buildXlsx, IMPORT_HEADINGS } from "./xlsx";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
 const EMAIL = process.env.SEED_ADMIN_EMAIL ?? "";
@@ -287,6 +288,80 @@ async function main() {
     await page.getByText("分類已刪除").waitFor();
     log("category deleted");
 
+    // --- product import from Excel ------------------------------------------
+    const itemA = `E2E匯入A ${stamp} 30ml`;
+    const itemB = `E2E匯入B ${stamp}`;
+    const importCategory = `匯入分類 ${stamp}`;
+    const sheet = (summaryA: string) =>
+      buildXlsx([
+        ...IMPORT_HEADINGS,
+        ["1", importCategory, itemA, "R", `匯入商品A ${stamp}`, summaryA, "中文內文", "Import Kategorie", `Import Produkt A ${stamp}`, "", "Erster Absatz\nzweite Zeile\n\nZweiter Absatz <b>"],
+        ["2", importCategory, `E2E匯入無名 ${stamp}`, "A"], // no name in any language: skipped
+        ["3", "臉部保養", itemB, "", `匯入商品B ${stamp}`],
+      ]);
+    const importFile = (buffer: Buffer) => ({
+      name: `e2e-${stamp}.xlsx`,
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer,
+    });
+    await page.goto(`${BASE_URL}/management/products/import`);
+    await page.waitForLoadState("networkidle");
+    await page.getByTestId("import-file").setInputFiles(importFile(sheet("‧ 重點一\n‧ 重點二")));
+    const summary = page.getByTestId("import-summary");
+    await summary.getByText("新增 2 件").waitFor();
+    await summary.getByText("略過 1 件").waitFor();
+    await summary.getByText("新增分類 1 個").waitFor();
+    await page.getByTestId("import-row").filter({ hasText: "沒有品名" }).waitFor();
+    await shot(page, "06b-import-preview");
+    await page.getByRole("button", { name: "開始匯入（2 件）" }).click();
+    await page.getByTestId("import-result").getByText("新增 2 件").waitFor({ timeout: 60_000 });
+    log("excel import: preview, 2 products created, 1 row without a name skipped");
+
+    // imported as a draft with the item name, the volume taken from it, the new category and the text as paragraphs
+    await page.goto(`${BASE_URL}/management/products`);
+    const irow = page.getByRole("row").filter({ hasText: `匯入商品A ${stamp}` });
+    await irow.getByText(itemA).waitFor();
+    await irow.getByText(importCategory).waitFor();
+    await irow.getByRole("combobox", { name: "狀態" }).filter({ hasText: "草稿" }).waitFor();
+    await irow.getByRole("link", { name: `匯入商品A ${stamp}` }).click();
+    await page.waitForURL(/\/management\/products\/[0-9a-f-]{36}$/);
+    const importedHtml = await page.locator(".ProseMirror").first().innerHTML();
+    // the form opens on the German tab
+    if (!/<p>Erster Absatz<br[^>]*>zweite Zeile<\/p><p>Zweiter Absatz &lt;b&gt;<\/p>/.test(importedHtml)) throw new Error(`imported description is ${importedHtml}`);
+    await page.getByRole("tab", { name: "分類與規格" }).click();
+    if ((await page.locator("#volume").inputValue()) !== "30ml") throw new Error("volume was not taken from the item name");
+    if ((await page.locator("#itemName").inputValue()) !== itemA) throw new Error("item name was not saved");
+    log("imported product: draft, item name, volume, new category, paragraphs");
+
+    // the same file again with one text changed: nothing is duplicated, only that product is updated
+    await page.goto(`${BASE_URL}/management/products/import`);
+    await page.waitForLoadState("networkidle");
+    await page.getByTestId("import-file").setInputFiles(importFile(sheet("‧ 重點一\n‧ 改過的重點")));
+    await page.getByTestId("import-summary").getByText("更新 2 件").waitFor();
+    await page.getByRole("button", { name: "開始匯入（2 件）" }).click();
+    const importResult = page.getByTestId("import-result");
+    await importResult.getByText("更新 1 件").waitFor({ timeout: 60_000 });
+    await importResult.getByText("內容相同 1 件").waitFor();
+    await importResult.getByText("新增 0 件").waitFor();
+    log("excel import again: 1 updated, 1 unchanged, nothing duplicated");
+
+    // clean up what the import created
+    await page.goto(`${BASE_URL}/management/products`);
+    for (const name of [`匯入商品A ${stamp}`, `匯入商品B ${stamp}`]) {
+      const r = page.getByRole("row").filter({ hasText: name });
+      await r.getByRole("button", { name: "操作" }).click();
+      await page.getByRole("menuitem", { name: "刪除" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
+      await r.waitFor({ state: "detached" });
+    }
+    await page.goto(`${BASE_URL}/management/categories`);
+    const icrow = page.getByRole("row").filter({ hasText: importCategory });
+    await icrow.getByRole("button", { name: "操作" }).click();
+    await page.getByRole("menuitem", { name: "刪除" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
+    await icrow.waitFor({ state: "detached" });
+    await page.waitForTimeout(4500); // let the toasts go before the settings steps read theirs
+
     // --- settings -----------------------------------------------------------
     await page.goto(`${BASE_URL}/management/settings`);
     await page.waitForFunction(() => (document.querySelector("#siteName") as HTMLInputElement | null)?.value !== "");
@@ -408,6 +483,7 @@ async function main() {
     await hrow("刪除管理員").filter({ hasText: inviteeEmail }).first().waitFor();
     await hrow("邀請管理員").filter({ hasText: inviteeEmail }).first().waitFor();
     await hrow("啟用帳號").filter({ hasText: inviteeEmail }).first().waitFor();
+    await hrow("匯入商品（Excel）").filter({ hasText: `e2e-${stamp}.xlsx` }).first().waitFor();
     for (const action of ["新增分類", "新增商品", "更新設定", "上傳檔案"]) {
       if (!(await hrow(action).count())) throw new Error(`history has no "${action}" line`);
     }
