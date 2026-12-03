@@ -90,7 +90,7 @@ export default async function ProductPage({ params }: PageProps<"/[locale]/produ
             {name}
           </h1>
           {summary ? (
-            <p className="rise mt-4 text-lg text-ink-2" style={{ "--rise-delay": "160ms" } as React.CSSProperties}>
+            <p className="rise mt-4 text-lg whitespace-pre-line text-ink-2" style={{ "--rise-delay": "160ms" } as React.CSSProperties}>
               {summary}
             </p>
           ) : null}
