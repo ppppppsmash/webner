@@ -8,6 +8,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium, type Page } from "playwright";
+import postgres from "postgres";
 import { readSheet } from "read-excel-file/node";
 import { buildXlsx, IMPORT_HEADINGS } from "./xlsx";
 
@@ -191,6 +192,38 @@ async function main() {
     const tickedCategories = await page.locator('[data-slot="tabs-content"]:not([hidden]) [role=checkbox][aria-checked=true]').count();
     if (tickedCategories !== 2) throw new Error(`expected 2 categories to persist, got ${tickedCategories}`);
     log("product persisted (name, image, rich text, 2 categories)");
+
+    // a picture placed inside the description: the media library counts it as used by this product
+    await page.getByRole("tab", { name: "基本資訊" }).click();
+    await page.locator(".tiptap").first().click();
+    const [descriptionChooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "插入圖片" }).first().click(),
+    ]);
+    await descriptionChooser.setFiles({
+      name: `e2e-desc-${stamp}.png`,
+      mimeType: "image/png",
+      buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"),
+    });
+    await page.locator('.tiptap img[src^="/uploads/images/"]').first().waitFor();
+    await page.getByRole("button", { name: "儲存變更" }).first().click();
+    await page.getByText("商品已更新").waitFor();
+    await page.goto(`${BASE_URL}/management/media`);
+    await page.getByPlaceholder("搜尋檔名").fill(`e2e-desc-${stamp}.png`);
+    const descriptionCard = page.getByTestId("media-card").filter({ hasText: `e2e-desc-${stamp}.png` });
+    await descriptionCard.getByText("1 個商品使用中").waitFor();
+    if (!(await descriptionCard.getByRole("button", { name: `刪除 e2e-desc-${stamp}.png` }).isDisabled())) {
+      throw new Error("a picture used inside a description must not be deletable");
+    }
+    await page.getByRole("tab", { name: /^未使用/ }).click();
+    await descriptionCard.waitFor({ state: "detached" });
+    log("media library: a picture inside a description counts as used");
+    // back to the edit page for the steps below
+    await page.goto(productUrl);
+    await page.waitForFunction(
+      (expected) => (document.querySelector('input[name="name.de"]') as HTMLInputElement | null)?.value === expected,
+      `E2E Produkt ${stamp}`,
+    );
     await shot(page, "05-product-edit");
 
     // scheduled go-live: published + future publishAt must not be reachable yet
@@ -348,8 +381,33 @@ async function main() {
     await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
     await page.getByText("檔案已刪除").waitFor();
     await card.waitFor({ state: "hidden" });
+
+    // clean-up of unused files. The search narrows it to this run's file, so nothing else in the library is touched.
+    await page.getByPlaceholder("搜尋檔名").fill(`e2e-desc-${stamp}.png`);
+    const leftover = page.getByTestId("media-card").filter({ hasText: `e2e-desc-${stamp}.png` });
+    await leftover.getByText("未使用").waitFor(); // its product is gone
+    const cleanupButton = page.getByRole("button", { name: "刪除未使用的檔案（1）" });
+    // uploaded a moment ago: left alone, it could belong to a form that is not saved yet
+    await cleanupButton.click();
+    const cleanupDialog = page.getByRole("alertdialog");
+    await cleanupDialog.getByText("沒有可以刪除的檔案").waitFor();
+    await cleanupDialog.getByText("另外有 1 個檔案是 24 小時內上傳的").waitFor();
+    await cleanupDialog.getByRole("button", { name: "取消" }).click();
+    await cleanupDialog.waitFor({ state: "hidden" });
+    // two days later (the upload time is moved back in the database) it is deleted
+    const sql = postgres(process.env.DATABASE_URL ?? "", { max: 1 });
+    await sql`update media set created_at = now() - interval '2 days' where file_name = ${`e2e-desc-${stamp}.png`}`;
+    await sql.end();
+    await page.reload();
+    await page.getByPlaceholder("搜尋檔名").fill(`e2e-desc-${stamp}.png`);
+    await cleanupButton.click();
+    await cleanupDialog.getByText("確定要刪除 1 個未使用的檔案嗎？").waitFor();
+    await cleanupDialog.getByRole("button", { name: "刪除" }).click();
+    await page.getByText("已刪除 1 個檔案").waitFor();
+    await leftover.waitFor({ state: "detached" });
+    await page.getByPlaceholder("搜尋檔名").fill("");
     await shot(page, "06-media");
-    log("media library lists uploads and deletes unused files");
+    log("media library lists uploads, deletes unused files one by one and in a clean-up");
 
     // delete category
     await page.goto(`${BASE_URL}/management/categories`);
