@@ -554,6 +554,9 @@ export const t = {
   },
   productImport: {
     title: "匯入商品",
+    export: "匯出 Excel",
+    exportHint: "下載全部商品的 Excel（與匯入相同的格式）。可以當作文字內容的備份，也可以修改後再匯入。沒有填寫品項的商品，重新匯入時會被略過。",
+    exportNote: "匯出的檔案只有文字：粗體、連結、圖片等格式不會寫進 Excel。重新匯入時，沒有修改過的商品說明會保留原本的格式；修改過的儲存格會以純文字取代原本的內容。",
     description: "用 Excel（.xlsx）一次登錄多個商品。先預覽內容，確認後才會寫入。",
     formatTitle: "Excel 的格式",
     formatRows: "第 1、2 列是標題，從第 3 列開始每一列是一個商品。只讀取第一個工作表的 A 到 S 欄。",

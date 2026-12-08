@@ -26,6 +26,15 @@ const ITEM_NAME_COLUMN = 2;
 const LAST_COLUMN = 18;
 const HEADING_ROWS = 2;
 
+/** The two heading rows of the sheet (columns A–S). The export writes them, the import checks row 2. */
+export const SHEET_HEADINGS: string[][] = [
+  ["", "", "", "", "中文", "", "", "", "德文", "", "", "", "英文", "", "", "", "簡中"],
+  ["序", "分類", "品項", "分工", "品名", "商品介紹(簡介)", "商品介紹(內文)", "分類", "品名", "商品介紹(簡介)", "商品介紹(內文)", "分類", "品名", "商品介紹(簡介)", "商品介紹(內文)", "分類", "品名", "商品介紹(簡介)", "商品介紹(內文)"],
+];
+
+/** Column widths of the exported sheet, in characters (A–S). */
+export const SHEET_COLUMN_WIDTHS = [5, 16, 30, 6, 28, 36, 60, 16, 28, 36, 60, 16, 28, 36, 60, 16, 28, 36, 60];
+
 export const IMPORT_LIMITS = { name: 500, summary: PRODUCT_LIMITS.summary, description: 50_000, category: 200, rows: 2000 } as const;
 
 /** Rows sent to the server per request (keeps each request small and gives a progress bar). */
@@ -103,6 +112,72 @@ export function descriptionToHtml(text: string): string {
           .join("<br>")}</p>`,
     )
     .join("");
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * The HTML of a description → the plain text of a cell, the reverse of `descriptionToHtml`:
+ * a paragraph (heading, list, quote) becomes a block separated by an empty line, `<br>` a line break,
+ * list items get "・". Formatting, links and images do not fit in a cell and are left out —
+ * which is why the import keeps the stored HTML when a cell still reads the same (see `sameDescription`).
+ */
+export function descriptionToText(html: string): string {
+  const text = html
+    .replace(/\r?\n/g, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    // The editor wraps the text of a list item in a paragraph: one line per item, not one block.
+    .replace(/(<li[^>]*>)\s*<p[^>]*>/gi, "$1")
+    .replace(/<\/p>\s*<\/li>/gi, "</li>")
+    .replace(/<li[^>]*>/gi, "・")
+    .replace(/<\/li>/gi, "\n")
+    .replace(/<\/(p|h[1-6]|ul|ol|blockquote|div|pre|table|tr)>/gi, "\n\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+      if (code[0] !== "#") return ENTITIES[code.toLowerCase()] ?? whole;
+      const point = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return Number.isFinite(point) && point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+    });
+  // The same tidying a cell gets when it is read, so an untouched cell compares equal.
+  return multiLine(
+    cellText(text)
+      .split("\n")
+      .map((line) => line.trim())
+      .join("\n"),
+  );
+}
+
+/** True when the text of a cell is what the export wrote for this HTML: the cell was not edited, the HTML stays. */
+export function sameDescription(cell: string, html: string | null | undefined): boolean {
+  return Boolean(html) && descriptionToText(html as string) === descriptionToText(descriptionToHtml(cell));
+}
+
+export type ExportProduct = {
+  itemName: string | null;
+  name: LocalizedText | null;
+  summary: LocalizedText | null;
+  /** HTML per language */
+  description: LocalizedText | null;
+  /** Names of the main category (first one), empty when the product has none */
+  category: LocalizedText | null;
+};
+
+/** Products → the cells of the sheet (headings included), in the layout the import reads. */
+export function buildProductSheet(items: ExportProduct[]): string[][] {
+  const rows = items.map((item, index) => {
+    const row: string[] = Array.from({ length: LAST_COLUMN + 1 }, () => "");
+    row[SEQ_COLUMN] = String(index + 1);
+    row[ITEM_NAME_COLUMN] = item.itemName ?? "";
+    for (const locale of LOCALES) {
+      const columns = LOCALE_COLUMNS[locale];
+      row[columns.category] = item.category?.[locale] ?? "";
+      row[columns.name] = item.name?.[locale] ?? "";
+      row[columns.summary] = item.summary?.[locale] ?? "";
+      row[columns.description] = descriptionToText(item.description?.[locale] ?? "");
+    }
+    return row;
+  });
+  return [...SHEET_HEADINGS, ...rows];
 }
 
 function localized(row: unknown[], field: "category" | "name" | "summary" | "description"): LocalizedText {

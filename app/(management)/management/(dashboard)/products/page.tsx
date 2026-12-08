@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { FileSpreadsheetIcon, PlusIcon } from "lucide-react";
+import { DownloadIcon, FileSpreadsheetIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { PageSuspense } from "@/components/management/page-suspense";
 import { PageHeader } from "@/components/management/page-header";
@@ -54,6 +54,11 @@ async function ProductsContent({ searchParams }: { searchParams: SearchParams })
         description={t.products.listDescription}
         action={
           <div className="flex flex-wrap gap-2">
+            {/* A plain link on purpose: the browser downloads the file (a route handler, not a page). */}
+            <Button variant="outline" nativeButton={false} render={<a href="/management/products/export" download />}>
+              <DownloadIcon data-icon="inline-start" />
+              {t.productImport.export}
+            </Button>
             <Button variant="outline" nativeButton={false} render={<Link href="/management/products/import" />}>
               <FileSpreadsheetIcon data-icon="inline-start" />
               {t.productImport.title}

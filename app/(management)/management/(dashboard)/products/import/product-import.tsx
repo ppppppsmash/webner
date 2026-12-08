@@ -72,6 +72,15 @@ function FormatGuide() {
           <li key={rule}>{rule}</li>
         ))}
       </ul>
+      <div className="space-y-1 border-t pt-3 text-muted-foreground">
+        <p>
+          <a href="/management/products/export" download className="font-medium text-foreground underline underline-offset-4">
+            {tx.export}
+          </a>
+          ：{tx.exportHint}
+        </p>
+        <p>{tx.exportNote}</p>
+      </div>
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { CACHE_TAGS } from "@/lib/cache-tags";
 import { categorySnapshot, diffSnapshots, historyLabel, productSnapshot, recordHistory } from "@/lib/history-log";
 import { t } from "@/lib/i18n/admin";
 import { LOCALES, type LocalizedText } from "@/lib/i18n/locales";
-import { descriptionToHtml, IMPORT_CHUNK_SIZE, IMPORT_LIMITS, type ImportRow } from "@/lib/product-import";
+import { descriptionToHtml, IMPORT_CHUNK_SIZE, IMPORT_LIMITS, sameDescription, type ImportRow } from "@/lib/product-import";
 import { slugFromName, slugify } from "@/lib/slug";
 import { compactLocalized, hasAnyText } from "@/lib/validation/localized";
 import { PRODUCT_LIMITS } from "@/lib/validation/product";
@@ -184,6 +184,11 @@ export async function importProducts(input: { rows: ImportRow[] }): Promise<Acti
           with: { categories: { orderBy: [asc(productCategories.sortOrder)] } },
         });
         if (!current) throw new Error("product disappeared");
+        // A cell that still reads like the stored description (a sheet exported from here and not edited in that cell)
+        // must not replace it: the cell is plain text, the stored HTML may carry formatting, links and images.
+        for (const l of LOCALES) {
+          if (row.description[l] && sameDescription(row.description[l] as string, current.description?.[l])) delete description[l];
+        }
 
         await db.transaction(async (tx) => {
           await tx
