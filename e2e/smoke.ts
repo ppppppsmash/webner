@@ -290,15 +290,45 @@ async function main() {
     const copyRow = row.filter({ hasText: "草稿" });
     await copyRow.waitFor();
     if ((await copyRow.getByTestId("product-position").innerText()).trim() !== "2") throw new Error("the copy should sit right below the original");
-    await copyRow.getByRole("button", { name: "操作" }).click();
-    await page.getByRole("menuitem", { name: "刪除" }).click();
+    log("product duplicated as a draft below the original");
+
+    // bulk actions: check the original and the copy, publish both, add a category, then delete the copy
+    await page.goto(`${BASE_URL}/management/products`);
+    await page.getByPlaceholder("搜尋商品名稱或管理標籤").fill(`e2e-tag-${stamp}`);
+    await row.first().waitFor();
+    await page.getByRole("checkbox", { name: "選取列表中的全部商品" }).click();
+    const bulk = page.getByTestId("bulk-actions");
+    await bulk.getByText("已選取 2 件").waitFor();
+    await bulk.getByRole("button", { name: "變更狀態" }).click();
+    await page.getByRole("menuitem", { name: "公開" }).click();
+    await page.getByText("已更新 2 件商品").waitFor();
+    await bulk.waitFor({ state: "detached" });
+    if ((await row.getByRole("combobox", { name: "狀態" }).filter({ hasText: "公開" }).count()) !== 2) {
+      throw new Error("bulk status change should publish both products");
+    }
+    await page.getByRole("checkbox", { name: "選取列表中的全部商品" }).click();
+    await bulk.getByRole("button", { name: "加入分類" }).click();
+    const categoryDialog = page.getByRole("dialog");
+    await categoryDialog.getByRole("combobox", { name: "分類" }).click();
+    const bulkCategory = (await page.getByRole("option").first().innerText()).trim();
+    await page.getByRole("option").first().click();
+    await categoryDialog.getByRole("button", { name: "加入" }).click();
+    await page.getByText(/已更新 \d 件商品|沒有需要變更的商品/).last().waitFor();
+    await categoryDialog.waitFor({ state: "hidden" });
+    if ((await row.filter({ hasText: bulkCategory }).count()) !== 2) throw new Error(`both products should be in "${bulkCategory}"`);
+    // selection follows the rows on screen: only the copy (position 2) is checked and deleted
+    await row.nth(1).getByRole("checkbox").click();
+    await bulk.getByText("已選取 1 件").waitFor();
+    await bulk.getByRole("button", { name: "刪除" }).click();
+    await page.getByRole("alertdialog").getByText("確定要刪除 1 件商品嗎？").waitFor();
     await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
-    // the toast first: while the dialog is open the rows are hidden from the accessibility tree
-    await page.getByText("商品已刪除").waitFor();
+    await page.getByText("已刪除 1 件商品").waitFor();
     await page.getByRole("alertdialog").waitFor({ state: "hidden" });
-    await copyRow.waitFor({ state: "detached" });
-    await page.getByText("商品已刪除").waitFor({ state: "hidden" });
-    log("product duplicated as a draft below the original, copy deleted");
+    await page.getByPlaceholder("搜尋商品名稱或管理標籤").fill("");
+    await row.waitFor();
+    if ((await row.getByTestId("product-position").innerText()).trim() !== "1") throw new Error("bulk delete removed the wrong product");
+    await page.getByText("已刪除 1 件商品").waitFor({ state: "hidden" });
+    log("bulk actions: status, category and delete for the checked products");
 
     // delete product via row menu
     await row.getByRole("button", { name: "操作" }).click();
