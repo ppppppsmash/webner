@@ -11,22 +11,44 @@ import { t } from "@/lib/i18n/admin";
 import { pickText } from "@/lib/i18n/locales";
 import { LOCALE_LABELS, isLocale } from "@/lib/i18n/locales";
 import { getDashboardStats, getRecentProducts, getTranslationProgress } from "@/lib/queries/dashboard";
-import { getViewStats, STATS_DAYS } from "@/lib/queries/stats";
+import { getViewStats, parseStatsPeriod, STATS_DAYS, STATS_PERIODS } from "@/lib/queries/stats";
+import { cn } from "@/lib/utils";
 
-async function DashboardContent() {
+type SearchParams = Promise<{ days?: string | string[] }>;
+
+/** "+12%" / "-8%" against the period before; null when there is nothing to compare with. */
+function change(now: number, before: number): string | null {
+  if (!before) return null;
+  const percent = Math.round(((now - before) / before) * 100);
+  return `${percent > 0 ? "+" : ""}${percent}%`;
+}
+
+const rate = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "—");
+
+async function DashboardContent({ searchParams }: { searchParams: SearchParams }) {
+  const { days: daysParam } = await searchParams;
+  const days = parseStatsPeriod(Array.isArray(daysParam) ? daysParam[0] : daysParam);
   const [stats, recent, views, translation] = await Promise.all([
     getDashboardStats(),
     getRecentProducts(),
-    getViewStats(),
+    getViewStats(days),
     getTranslationProgress(),
   ]);
   const localeTotal = views.locales.reduce((sum, l) => sum + l.views, 0);
   const number = new Intl.NumberFormat("zh-TW");
-  const visitCards = [
+  const versus = (now: number, before: number) => {
+    const delta = change(now, before);
+    return delta ? t.dashboard.versusPrevious(days, delta) : t.dashboard.versusPreviousNone(days);
+  };
+  const visitCards: { label: string; value: number; note?: string }[] = [
     { label: t.dashboard.visitsToday, value: views.totals.today },
-    { label: t.dashboard.visitsWeek, value: views.totals.week },
-    { label: t.dashboard.visitsMonth(STATS_DAYS), value: views.totals.month },
-    { label: t.dashboard.shopClicks, value: views.totals.shop },
+    { label: t.dashboard.visitsPeriod(days), value: views.totals.views, note: versus(views.totals.views, views.totals.previousViews) },
+    { label: t.dashboard.productViews, value: views.totals.productViews, note: t.dashboard.productViewsHint },
+    {
+      label: t.dashboard.shopClicks,
+      value: views.totals.shop,
+      note: views.totals.productViews ? t.dashboard.shopRate(rate(views.totals.shop, views.totals.productViews)) : undefined,
+    },
   ];
 
   const cards = [
@@ -58,9 +80,27 @@ async function DashboardContent() {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>{t.dashboard.visits}</CardTitle>
-          <CardDescription>{t.dashboard.visitsHint(STATS_DAYS)}</CardDescription>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1.5">
+            <CardTitle>{t.dashboard.visits}</CardTitle>
+            <CardDescription>{t.dashboard.visitsHint(days)}</CardDescription>
+          </div>
+          <nav aria-label={t.dashboard.period} className="flex rounded-lg border p-0.5 text-sm" data-testid="stats-period">
+            {STATS_PERIODS.map((period) => (
+              <Link
+                key={period}
+                href={period === STATS_DAYS ? "/management" : `/management?days=${period}`}
+                aria-current={period === days ? "true" : undefined}
+                scroll={false}
+                className={cn(
+                  "rounded-md px-2.5 py-1 tabular-nums",
+                  period === days ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {t.dashboard.periodDays(period)}
+              </Link>
+            ))}
+          </nav>
         </CardHeader>
         <CardContent className="space-y-6">
           <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -68,6 +108,7 @@ async function DashboardContent() {
               <div key={card.label} className="rounded-lg border px-4 py-3">
                 <dt className="text-sm text-muted-foreground">{card.label}</dt>
                 <dd className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{number.format(card.value)}</dd>
+                {card.note ? <dd className="mt-0.5 text-xs text-muted-foreground">{card.note}</dd> : null}
               </div>
             ))}
           </dl>
@@ -100,6 +141,9 @@ async function DashboardContent() {
                       <th scope="col" className="py-1.5 pl-4 text-right font-normal">
                         {t.dashboard.rankShopClicks}
                       </th>
+                      <th scope="col" className="py-1.5 pl-4 text-right font-normal" title={t.dashboard.rankRateHint}>
+                        {t.dashboard.rankRate}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
@@ -113,6 +157,7 @@ async function DashboardContent() {
                         </td>
                         <td className="py-2 text-right tabular-nums">{number.format(p.views)}</td>
                         <td className="py-2 pl-4 text-right tabular-nums">{number.format(p.shopClicks)}</td>
+                        <td className="py-2 pl-4 text-right text-muted-foreground tabular-nums">{rate(p.shopClicks, p.views)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -224,10 +269,10 @@ async function DashboardContent() {
   );
 }
 
-export default function DashboardPage() {
+export default function DashboardPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <PageSuspense>
-      <DashboardContent />
+      <DashboardContent searchParams={searchParams} />
     </PageSuspense>
   );
 }
