@@ -13,6 +13,7 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useUnsavedGuard } from "@/components/management/unsaved-guard";
 import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
 import { CONFLICT_FIELD } from "@/lib/save-conflict";
 import { usePresenceEditing } from "@/components/management/presence";
@@ -57,6 +58,8 @@ export function SettingsForm({ initialData, updatedAt }: { initialData: SiteSett
         return;
       }
       setLoadedAt(result.data.updatedAt);
+      // Saved: the form is clean again (no "unsaved changes" question, no "editing" for the others).
+      form.reset(values);
       toast.success(t.settings.saved);
       router.refresh();
     });
@@ -66,6 +69,7 @@ export function SettingsForm({ initialData, updatedAt }: { initialData: SiteSett
 
   const errors = form.formState.errors;
   usePresenceEditing(form.formState.isDirty);
+  const unsaved = useUnsavedGuard(form.formState.isDirty);
   // A field that failed may sit on a tab that is not showing: go to the first tab that has one.
   const onInvalid = (invalid: FieldErrors<SiteSettingsInput>) => {
     const target = TABS.find((item) => TAB_FIELDS[item.key].some((f) => invalid[f]));
@@ -77,6 +81,7 @@ export function SettingsForm({ initialData, updatedAt }: { initialData: SiteSett
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="max-w-2xl space-y-6">
+      {unsaved.dialog}
       <SaveConflictDialog
         message={conflict?.message ?? null}
         onClose={() => setConflict(null)}

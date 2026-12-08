@@ -63,6 +63,12 @@ export const t = {
     overwrite: "仍然儲存",
     gone: "這筆資料已經被刪除，無法儲存",
   },
+  unsaved: {
+    title: "有尚未儲存的變更",
+    description: "離開這個頁面後，尚未儲存的變更會遺失。",
+    leave: "不儲存並離開",
+    stay: "繼續編輯",
+  },
   confirmDelete: {
     title: "確定要刪除嗎？",
     description: "此操作無法復原。",

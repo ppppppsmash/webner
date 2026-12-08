@@ -20,6 +20,7 @@ interface AlertModalProps {
   title?: string;
   description?: string;
   actionLabel?: string;
+  cancelLabel?: string;
 }
 
 export function AlertModal({
@@ -30,6 +31,7 @@ export function AlertModal({
   title = t.confirmDelete.title,
   description = t.confirmDelete.description,
   actionLabel = t.confirmDelete.action,
+  cancelLabel = t.common.cancel,
 }: AlertModalProps) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => onOpenChange(next)}>
@@ -39,7 +41,7 @@ export function AlertModal({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>{t.common.cancel}</AlertDialogCancel>
+          <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={loading} onClick={onConfirm}>
             {actionLabel}
           </AlertDialogAction>

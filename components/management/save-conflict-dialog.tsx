@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { reloadDiscardingChanges } from "@/components/management/unsaved-guard";
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n/admin";
 
@@ -40,7 +41,7 @@ export function SaveConflictDialog({ message, onClose, onOverwrite }: SaveConfli
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t.conflict.keepEditing}</AlertDialogCancel>
-          <Button variant="outline" onClick={() => window.location.reload()}>
+          <Button variant="outline" onClick={reloadDiscardingChanges}>
             {t.conflict.reload}
           </Button>
           <AlertDialogAction variant="destructive" onClick={onOverwrite}>

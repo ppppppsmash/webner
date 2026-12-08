@@ -28,6 +28,7 @@ import type { Category } from "@/db/schema";
 import { PRODUCT_BADGES, type ProductBadge } from "@/lib/product-badges";
 import type { ProductVisibility } from "@/lib/product-visibility";
 import { publicProductUrl } from "@/lib/public-url";
+import { useUnsavedGuard } from "@/components/management/unsaved-guard";
 import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
 import { CONFLICT_FIELD } from "@/lib/save-conflict";
 import { usePresenceEditing } from "@/components/management/presence";
@@ -211,6 +212,8 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
       toast.success(isEdit ? t.products.updated : t.products.created);
       if (isEdit) {
         setLoadedAt(result.data.updatedAt);
+        // Saved: the form is clean again (no "unsaved changes" question, no "editing" for the others).
+        form.reset(values);
         router.refresh();
       } else {
         router.push(`/management/products/${result.data.id}`);
@@ -239,7 +242,8 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
     });
   };
 
-  const onCancel = () => router.push("/management/products");
+  const unsaved = useUnsavedGuard(form.formState.isDirty);
+  const onCancel = () => unsaved.leave("/management/products");
 
   const errors = form.formState.errors;
   usePresenceEditing(form.formState.isDirty);
@@ -269,6 +273,7 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
         }
       />
 
+      {unsaved.dialog}
       <SaveConflictDialog
         message={conflict?.message ?? null}
         onClose={() => setConflict(null)}

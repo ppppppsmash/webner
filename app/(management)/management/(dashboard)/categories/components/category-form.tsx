@@ -15,6 +15,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Category } from "@/db/schema";
+import { useUnsavedGuard } from "@/components/management/unsaved-guard";
 import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
 import { CONFLICT_FIELD } from "@/lib/save-conflict";
 import { usePresenceEditing } from "@/components/management/presence";
@@ -51,6 +52,7 @@ export function CategoryForm({ initialData, parents }: CategoryFormProps) {
     },
   });
   usePresenceEditing(form.formState.isDirty);
+  const unsaved = useUnsavedGuard(form.formState.isDirty);
 
   const [conflict, setConflict] = useState<{ message: string; values: CategoryFormInput } | null>(null);
 
@@ -108,6 +110,7 @@ export function CategoryForm({ initialData, parents }: CategoryFormProps) {
         }
       />
 
+      {unsaved.dialog}
       <SaveConflictDialog
         message={conflict?.message ?? null}
         onClose={() => setConflict(null)}
