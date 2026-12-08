@@ -8,6 +8,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium, type Page } from "playwright";
+import { readSheet } from "read-excel-file/node";
 import { buildXlsx, IMPORT_HEADINGS } from "./xlsx";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
@@ -415,6 +416,51 @@ async function main() {
     await importResult.getByText("內容相同 1 件").waitFor();
     await importResult.getByText("新增 0 件").waitFor();
     log("excel import again: 1 updated, 1 unchanged, nothing duplicated");
+
+    // --- product export: the layout of the import, texts as plain text -------
+    const exportUrl = `${BASE_URL}/management/products/export`;
+    const download = async () => {
+      const response = await page.request.get(exportUrl);
+      if (!response.ok() || !(response.headers()["content-disposition"] ?? "").includes(".xlsx")) throw new Error("export did not return an .xlsx");
+      const cells = (await readSheet(await response.body())) as unknown[][];
+      const found = cells.find((cells) => cells[2] === itemA);
+      if (!found) throw new Error("exported sheet has no row for the imported product");
+      return { cells, row: found.map((cell) => (cell == null ? "" : String(cell))) };
+    };
+    const first = await download();
+    if (String(first.cells[1]?.[2]) !== "品項") throw new Error("exported sheet has no heading row");
+    if (first.row[8] !== `Import Produkt A ${stamp}` || first.row[10] !== "Erster Absatz\nzweite Zeile\n\nZweiter Absatz <b>") {
+      throw new Error(`exported row is ${JSON.stringify(first.row)}`);
+    }
+    const anonymous = await browser.newContext();
+    const anonymousExport = await anonymous.request.get(exportUrl);
+    if ((anonymousExport.headers()["content-type"] ?? "").includes("spreadsheet")) throw new Error("export must require a login");
+    await anonymous.close();
+
+    // a description formatted in the editor survives "export → change another cell → import"
+    await page.goto(`${BASE_URL}/management/products`);
+    await page.getByRole("link", { name: `匯入商品A ${stamp}` }).first().click();
+    await page.waitForURL(/\/management\/products\/[0-9a-f-]{36}$/);
+    const importedUrl = page.url();
+    await page.locator(".ProseMirror").first().click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.getByRole("button", { name: "粗體" }).first().click();
+    await page.keyboard.type("fett");
+    await page.getByRole("button", { name: "儲存變更" }).first().click();
+    await page.getByText("商品已更新").waitFor();
+    const formatted = await download();
+    if (!formatted.row[10].endsWith("fett")) throw new Error(`exported description is ${JSON.stringify(formatted.row[10])}`);
+    formatted.row[5] = "‧ 匯出後修改的簡介";
+    await page.goto(`${BASE_URL}/management/products/import`);
+    await page.waitForLoadState("networkidle");
+    await page.getByTestId("import-file").setInputFiles(importFile(buildXlsx([...IMPORT_HEADINGS, formatted.row])));
+    await page.getByTestId("import-summary").getByText("更新 1 件").waitFor();
+    await page.getByRole("button", { name: "開始匯入（1 件）" }).click();
+    await page.getByTestId("import-result").getByText("更新 1 件").waitFor({ timeout: 60_000 });
+    await page.goto(importedUrl);
+    const keptHtml = await page.locator(".ProseMirror").first().innerHTML();
+    if (!keptHtml.includes("<strong>fett</strong>")) throw new Error(`formatting was lost on re-import: ${keptHtml}`);
+    log("excel export: same layout as the import, formatted descriptions survive a re-import");
 
     // clean up what the import created
     await page.goto(`${BASE_URL}/management/products`);
