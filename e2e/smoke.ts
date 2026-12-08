@@ -303,9 +303,8 @@ async function main() {
     await page.getByRole("menuitem", { name: "公開" }).click();
     await page.getByText("已更新 2 件商品").waitFor();
     await bulk.waitFor({ state: "detached" });
-    if ((await row.getByRole("combobox", { name: "狀態" }).filter({ hasText: "公開" }).count()) !== 2) {
-      throw new Error("bulk status change should publish both products");
-    }
+    // both rows: wait for the refreshed list instead of counting right away
+    await row.getByRole("combobox", { name: "狀態" }).filter({ hasText: "公開" }).nth(1).waitFor();
     await page.getByRole("checkbox", { name: "選取列表中的全部商品" }).click();
     await bulk.getByRole("button", { name: "加入分類" }).click();
     const categoryDialog = page.getByRole("dialog");
@@ -315,7 +314,7 @@ async function main() {
     await categoryDialog.getByRole("button", { name: "加入" }).click();
     await page.getByText(/已更新 \d 件商品|沒有需要變更的商品/).last().waitFor();
     await categoryDialog.waitFor({ state: "hidden" });
-    if ((await row.filter({ hasText: bulkCategory }).count()) !== 2) throw new Error(`both products should be in "${bulkCategory}"`);
+    await row.filter({ hasText: bulkCategory }).nth(1).waitFor();
     // selection follows the rows on screen: only the copy (position 2) is checked and deleted
     await row.nth(1).getByRole("checkbox").click();
     await bulk.getByText("已選取 1 件").waitFor();
@@ -533,6 +532,21 @@ async function main() {
     if (await gpage.getByRole("button", { name: "邀請管理員" }).count()) throw new Error("invitee can see owner controls");
     log("invitee set password, logged in, owner controls hidden");
 
+    // the invitee changes their own password from the user menu (the current one is checked)
+    await gpage.getByRole("button", { name: /E2E Invitee/ }).click();
+    await gpage.getByRole("menuitem", { name: "變更密碼" }).click();
+    const pw = gpage.getByRole("dialog");
+    await pw.locator("#currentPassword").fill("wrong-pass-000");
+    await pw.locator("#newPassword").fill("invitee-pass-456");
+    await pw.locator("#newPasswordConfirm").fill("invitee-pass-456");
+    await pw.getByRole("button", { name: "儲存" }).click();
+    await pw.getByText("目前的密碼不正確").waitFor();
+    await pw.locator("#currentPassword").fill("invitee-pass-123");
+    await pw.getByRole("button", { name: "儲存" }).click();
+    await gpage.getByText("密碼已更新").waitFor();
+    await pw.waitFor({ state: "hidden" });
+    log("own password changed from the user menu");
+
     // --- presence: the two see each other, and a warning on a shared edit screen ---
     await gpage.goto(`${BASE_URL}/management/settings`);
     await gpage.waitForLoadState("networkidle");
@@ -554,6 +568,33 @@ async function main() {
     log("presence: online list, shared-screen warning, editing state");
     await guest.close();
 
+    // owner: a reset link for the active invitee; the new password works, the previous one no longer does
+    await page.goto(`${BASE_URL}/management/admins`);
+    const resetRow = page.getByRole("row").filter({ hasText: inviteeEmail });
+    await resetRow.getByRole("button", { name: "操作" }).click();
+    await page.getByRole("menuitem", { name: "產生重設密碼連結" }).click();
+    await page.getByRole("dialog").getByText("重設密碼連結", { exact: true }).waitFor();
+    const resetUrl = await page.getByRole("dialog").locator("input[readonly]").inputValue();
+    if (!/\/management\/invite\/[a-f0-9]{64}$/.test(resetUrl)) throw new Error(`unexpected reset url: ${resetUrl}`);
+    await page.getByRole("dialog").getByRole("button", { name: "確認" }).click();
+    const forgetful = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const fpage = await forgetful.newPage();
+    await fpage.goto(resetUrl);
+    await fpage.getByText("請為這個帳號設定新密碼").waitFor();
+    await fpage.fill("#password", "invitee-pass-789");
+    await fpage.fill("#passwordConfirm", "invitee-pass-789");
+    await fpage.getByRole("button", { name: "更新密碼" }).click();
+    await fpage.waitForURL(/\/management\/login/);
+    await fpage.fill("#email", inviteeEmail);
+    await fpage.fill("#password", "invitee-pass-456");
+    await fpage.click('button[type="submit"]');
+    await fpage.getByText("電子郵件或密碼不正確").waitFor();
+    await fpage.fill("#password", "invitee-pass-789");
+    await fpage.click('button[type="submit"]');
+    await fpage.waitForURL(/\/management$/);
+    await forgetful.close();
+    log("owner's reset link sets a new password");
+
     // owner: disable, then delete the invitee
     await page.goto(`${BASE_URL}/management/admins`);
     const arow = page.getByRole("row").filter({ hasText: inviteeEmail });
@@ -573,6 +614,9 @@ async function main() {
     await hrow("刪除管理員").filter({ hasText: inviteeEmail }).first().waitFor();
     await hrow("邀請管理員").filter({ hasText: inviteeEmail }).first().waitFor();
     await hrow("啟用帳號").filter({ hasText: inviteeEmail }).first().waitFor();
+    await hrow("變更密碼").filter({ hasText: inviteeEmail }).first().waitFor();
+    await hrow("產生重設密碼連結").filter({ hasText: inviteeEmail }).first().waitFor();
+    await hrow("重設密碼（透過連結）").filter({ hasText: inviteeEmail }).first().waitFor();
     await hrow("匯入商品（Excel）").filter({ hasText: `e2e-${stamp}.xlsx` }).first().waitFor();
     for (const action of ["新增分類", "新增商品", "更新設定", "上傳檔案"]) {
       if (!(await hrow(action).count())) throw new Error(`history has no "${action}" line`);
