@@ -10,6 +10,8 @@ import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { requireAdmin } from "@/lib/auth/guard";
 import { diffSnapshots, findMove, historyLabel, productSnapshot, recordHistory } from "@/lib/history-log";
 import { t } from "@/lib/i18n/admin";
+import { CONFLICT_FIELD, isStale, type SaveGuard } from "@/lib/save-conflict";
+import { conflictMessage } from "@/lib/save-conflict-message";
 import { slugFromName } from "@/lib/slug";
 import type { ProductVisibility } from "@/lib/product-visibility";
 import { PRODUCT_VISIBILITIES } from "@/lib/product-visibility";
@@ -18,7 +20,11 @@ import { productFormSchema, type ProductFormInput } from "@/lib/validation/produ
 
 const PATH = "/management/products";
 
-export async function saveProduct(input: ProductFormInput): Promise<ActionResult<{ id: string }>> {
+/**
+ * Create or update a product. `guard` (edit only) carries `updated_at` as the form loaded it: when somebody
+ * else has saved the product since, nothing is written and the form asks what to do (lib/save-conflict.ts).
+ */
+export async function saveProduct(input: ProductFormInput, guard?: SaveGuard): Promise<ActionResult<{ id: string; updatedAt: string }>> {
   const me = await requireAdmin();
 
   const parsed = productFormSchema.safeParse(input);
@@ -63,10 +69,16 @@ export async function saveProduct(input: ProductFormInput): Promise<ActionResult
 
   const before = data.id ? await productSnapshot(data.id) : null;
 
-  const id = await db.transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
     let productId = data.id;
+    let updatedAt: Date;
     if (productId) {
-      await tx.update(products).set(values).where(eq(products.id, productId));
+      // Locked for the length of the save, so two saves at the same moment cannot both pass the check.
+      const [current] = await tx.select({ updatedAt: products.updatedAt }).from(products).where(eq(products.id, productId)).for("update");
+      if (!current) return "gone" as const;
+      if (isStale(current.updatedAt, guard)) return "conflict" as const;
+      const [row] = await tx.update(products).set(values).where(eq(products.id, productId)).returning({ updatedAt: products.updatedAt });
+      updatedAt = row.updatedAt;
       await tx.delete(productImages).where(eq(productImages.productId, productId));
       await tx.delete(productVideos).where(eq(productVideos.productId, productId));
       await tx.delete(productRelations).where(eq(productRelations.productId, productId));
@@ -77,8 +89,9 @@ export async function saveProduct(input: ProductFormInput): Promise<ActionResult
       const [row] = await tx
         .insert(products)
         .values({ ...values, sortOrder: Number(first?.min ?? 1) - 1 })
-        .returning({ id: products.id });
+        .returning({ id: products.id, updatedAt: products.updatedAt });
       productId = row.id;
+      updatedAt = row.updatedAt;
     }
 
     if (data.images.length) {
@@ -115,8 +128,11 @@ export async function saveProduct(input: ProductFormInput): Promise<ActionResult
         relatedIds.map((rid, i) => ({ productId: productId as string, relatedId: rid, sortOrder: i })),
       );
     }
-    return productId as string;
+    return { id: productId as string, updatedAt };
   });
+  if (saved === "gone") return fail(t.conflict.gone);
+  if (saved === "conflict") return fail(await conflictMessage("product", data.id ?? null), CONFLICT_FIELD);
+  const { id } = saved;
 
   const after = await productSnapshot(id);
   await recordHistory({
@@ -130,7 +146,7 @@ export async function saveProduct(input: ProductFormInput): Promise<ActionResult
   revalidatePath(`${PATH}/${id}`);
   updateTag(CACHE_TAGS.products);
   updateTag(CACHE_TAGS.product(id));
-  return ok({ id });
+  return ok({ id, updatedAt: saved.updatedAt.toISOString() });
 }
 
 export async function deleteProduct(id: string): Promise<ActionResult> {
@@ -413,6 +429,8 @@ export async function addProductsToCategory(ids: string[], categoryId: string): 
       categoryId,
       sortOrder: sql`(select coalesce(max(${productCategories.sortOrder}), -1) + 1 from ${productCategories} where ${productCategories.productId} = ${id})`,
     });
+    // The product itself changed: an open edit form must notice (save conflict check).
+    await db.update(products).set({ updatedAt: new Date() }).where(eq(products.id, id));
     const after = await productSnapshot(id);
     await recordHistory({
       action: "product.update",

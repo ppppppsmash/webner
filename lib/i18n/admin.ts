@@ -53,6 +53,16 @@ export const t = {
     slugHint: "只能使用小寫英文、數字與連字號。留空則自動產生。",
     languages: "語言",
   },
+  conflict: {
+    title: "其他人已經先儲存了",
+    description: "在您編輯的期間，這筆資料已經被其他人更新。",
+    by: (name: string, at: string) => `在您編輯的期間，${name} 於 ${at} 更新了這筆資料。`,
+    hint: "「重新載入」會放棄您尚未儲存的變更並顯示最新內容；「仍然儲存」會用您的內容覆蓋對方的變更。",
+    keepEditing: "繼續編輯",
+    reload: "重新載入",
+    overwrite: "仍然儲存",
+    gone: "這筆資料已經被刪除，無法儲存",
+  },
   confirmDelete: {
     title: "確定要刪除嗎？",
     description: "此操作無法復原。",
@@ -533,7 +543,7 @@ export const t = {
     alone: "目前只有您在線上",
     samePage: (names: string) => `${names} 也開著這個畫面。`,
     samePageEditing: (names: string) => `${names} 正在編輯這個畫面。`,
-    overwriteWarning: "兩個人都儲存時，後儲存的內容會覆蓋先儲存的內容。儲存前請先互相確認。",
+    overwriteWarning: "對方先儲存時，您儲存時會出現提醒，可以選擇重新載入或覆蓋。儲存前請先互相確認。",
     separator: "、",
   },
   productImport: {

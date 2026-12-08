@@ -28,6 +28,8 @@ import type { Category } from "@/db/schema";
 import { PRODUCT_BADGES, type ProductBadge } from "@/lib/product-badges";
 import type { ProductVisibility } from "@/lib/product-visibility";
 import { publicProductUrl } from "@/lib/public-url";
+import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
+import { CONFLICT_FIELD } from "@/lib/save-conflict";
 import { usePresenceEditing } from "@/components/management/presence";
 import { t } from "@/lib/i18n/admin";
 import { DEFAULT_LOCALE, emptyLocalizedText, type Locale, pickText } from "@/lib/i18n/locales";
@@ -185,10 +187,18 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
     },
   });
 
-  const onSubmit = (values: ProductFormInput) => {
+  // `updated_at` of the product as this form knows it; a save by somebody else in the meantime is refused.
+  const [loadedAt, setLoadedAt] = useState(initialData?.updatedAt.toISOString());
+  const [conflict, setConflict] = useState<{ message: string; values: ProductFormInput } | null>(null);
+
+  const save = (values: ProductFormInput, force = false) => {
     startTransition(async () => {
-      const result = await saveProduct(values);
+      const result = await saveProduct(values, isEdit ? { expectedUpdatedAt: loadedAt, force } : undefined);
       if (!result.ok) {
+        if (result.field === CONFLICT_FIELD) {
+          setConflict({ message: result.error, values });
+          return;
+        }
         if (result.field) {
           const field = result.field.split(".")[0] as keyof ProductFormInput;
           form.setError(field, { message: result.error });
@@ -200,12 +210,15 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
       }
       toast.success(isEdit ? t.products.updated : t.products.created);
       if (isEdit) {
+        setLoadedAt(result.data.updatedAt);
         router.refresh();
       } else {
         router.push(`/management/products/${result.data.id}`);
       }
     });
   };
+
+  const onSubmit = (values: ProductFormInput) => save(values);
 
   const onInvalid = (errs: FieldErrors<ProductFormInput>) => {
     const target = firstTabWithError(errs);
@@ -256,6 +269,14 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
         }
       />
 
+      <SaveConflictDialog
+        message={conflict?.message ?? null}
+        onClose={() => setConflict(null)}
+        onOverwrite={() => {
+          if (conflict) save(conflict.values, true);
+          setConflict(null);
+        }}
+      />
       <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-4">
         <SaveBar control={form.control} pending={pending} isEdit={isEdit} sticky onCancel={onCancel} />
 

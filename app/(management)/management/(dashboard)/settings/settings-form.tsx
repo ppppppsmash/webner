@@ -13,6 +13,8 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
+import { CONFLICT_FIELD } from "@/lib/save-conflict";
 import { usePresenceEditing } from "@/components/management/presence";
 import { t } from "@/lib/i18n/admin";
 import { DEFAULT_SITE_THEME } from "@/lib/site-themes";
@@ -33,7 +35,7 @@ const TAB_FIELDS: Record<TabKey, Array<keyof SiteSettingsInput>> = {
   shop: ["showShopLink", "shopUrl"],
 };
 
-export function SettingsForm({ initialData }: { initialData: SiteSettings }) {
+export function SettingsForm({ initialData, updatedAt }: { initialData: SiteSettings; /** ISO `updated_at` of the stored settings ("" = never saved) */ updatedAt: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [tab, setTab] = useState<TabKey>("name");
@@ -42,17 +44,25 @@ export function SettingsForm({ initialData }: { initialData: SiteSettings }) {
     defaultValues: initialData,
   });
 
-  const onSubmit = (values: SiteSettingsInput) => {
+  // `updated_at` of the settings as this form knows them; a save by somebody else in the meantime is refused.
+  const [loadedAt, setLoadedAt] = useState(updatedAt);
+  const [conflict, setConflict] = useState<{ message: string; values: SiteSettingsInput } | null>(null);
+
+  const save = (values: SiteSettingsInput, force = false) => {
     startTransition(async () => {
-      const result = await updateSiteSettings(values);
+      const result = await updateSiteSettings(values, { expectedUpdatedAt: loadedAt, force });
       if (!result.ok) {
-        toast.error(result.error);
+        if (result.field === CONFLICT_FIELD) setConflict({ message: result.error, values });
+        else toast.error(result.error);
         return;
       }
+      setLoadedAt(result.data.updatedAt);
       toast.success(t.settings.saved);
       router.refresh();
     });
   };
+
+  const onSubmit = (values: SiteSettingsInput) => save(values);
 
   const errors = form.formState.errors;
   usePresenceEditing(form.formState.isDirty);
@@ -67,6 +77,14 @@ export function SettingsForm({ initialData }: { initialData: SiteSettings }) {
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="max-w-2xl space-y-6">
+      <SaveConflictDialog
+        message={conflict?.message ?? null}
+        onClose={() => setConflict(null)}
+        onOverwrite={() => {
+          if (conflict) save(conflict.values, true);
+          setConflict(null);
+        }}
+      />
       {/* Every tab stays mounted: one 儲存 saves all of them. */}
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="gap-6">
         <TabsList variant="line" className="h-9 w-full justify-start gap-1 overflow-x-auto border-b">

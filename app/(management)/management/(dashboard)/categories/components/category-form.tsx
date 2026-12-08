@@ -15,6 +15,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Category } from "@/db/schema";
+import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
+import { CONFLICT_FIELD } from "@/lib/save-conflict";
 import { usePresenceEditing } from "@/components/management/presence";
 import { t } from "@/lib/i18n/admin";
 import { emptyLocalizedText, pickText } from "@/lib/i18n/locales";
@@ -50,10 +52,18 @@ export function CategoryForm({ initialData, parents }: CategoryFormProps) {
   });
   usePresenceEditing(form.formState.isDirty);
 
-  const onSubmit = (values: CategoryFormInput) => {
+  const [conflict, setConflict] = useState<{ message: string; values: CategoryFormInput } | null>(null);
+
+  const save = (values: CategoryFormInput, force = false) => {
     startTransition(async () => {
-      const result = await saveCategory(values);
+      // `updated_at` as loaded: a save by somebody else in the meantime is refused (lib/save-conflict.ts).
+      const guard = initialData ? { expectedUpdatedAt: initialData.updatedAt.toISOString(), force } : undefined;
+      const result = await saveCategory(values, guard);
       if (!result.ok) {
+        if (result.field === CONFLICT_FIELD) {
+          setConflict({ message: result.error, values });
+          return;
+        }
         if (result.field) {
           form.setError(result.field as keyof CategoryFormInput, { message: result.error });
         }
@@ -65,6 +75,8 @@ export function CategoryForm({ initialData, parents }: CategoryFormProps) {
       router.refresh();
     });
   };
+
+  const onSubmit = (values: CategoryFormInput) => save(values);
 
   const onDelete = () => {
     if (!initialData) return;
@@ -96,6 +108,14 @@ export function CategoryForm({ initialData, parents }: CategoryFormProps) {
         }
       />
 
+      <SaveConflictDialog
+        message={conflict?.message ?? null}
+        onClose={() => setConflict(null)}
+        onOverwrite={() => {
+          if (conflict) save(conflict.values, true);
+          setConflict(null);
+        }}
+      />
       <form onSubmit={form.handleSubmit(onSubmit)} className="max-w-3xl space-y-8">
         <FieldGroup>
           <Field data-invalid={Boolean(form.formState.errors.name) || undefined}>

@@ -14,9 +14,17 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   return parsed.success ? parsed.data : siteSettingsSchema.parse({});
 }
 
-export async function saveSiteSettings(value: SiteSettings): Promise<void> {
-  await db
+/** `updated_at` of the stored settings (null: never saved). The settings form sends it back to detect a save by somebody else. */
+export async function getSiteSettingsUpdatedAt(): Promise<Date | null> {
+  const row = await db.query.siteSettings.findFirst({ where: eq(siteSettings.key, KEY), columns: { updatedAt: true } });
+  return row?.updatedAt ?? null;
+}
+
+export async function saveSiteSettings(value: SiteSettings): Promise<Date> {
+  const [row] = await db
     .insert(siteSettings)
     .values({ key: KEY, value })
-    .onConflictDoUpdate({ target: siteSettings.key, set: { value, updatedAt: new Date() } });
+    .onConflictDoUpdate({ target: siteSettings.key, set: { value, updatedAt: new Date() } })
+    .returning({ updatedAt: siteSettings.updatedAt });
+  return row.updatedAt;
 }

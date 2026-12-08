@@ -9,6 +9,8 @@ import { categories } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { requireAdmin } from "@/lib/auth/guard";
 import { categorySnapshot, diffSnapshots, findMove, historyLabel, recordHistory } from "@/lib/history-log";
+import { CONFLICT_FIELD, isStale, type SaveGuard } from "@/lib/save-conflict";
+import { conflictMessage } from "@/lib/save-conflict-message";
 import { t } from "@/lib/i18n/admin";
 import { slugFromName } from "@/lib/slug";
 import { categoryFormSchema, type CategoryFormInput } from "@/lib/validation/category";
@@ -82,7 +84,8 @@ export async function reorderCategories(orderedIds: string[]): Promise<ActionRes
   return ok(undefined);
 }
 
-export async function saveCategory(input: CategoryFormInput): Promise<ActionResult<{ id: string }>> {
+/** Create or update a category. `guard`: see `saveProduct` (lib/save-conflict.ts). */
+export async function saveCategory(input: CategoryFormInput, guard?: SaveGuard): Promise<ActionResult<{ id: string }>> {
   const me = await requireAdmin();
 
   const parsed = categoryFormSchema.safeParse(input);
@@ -116,8 +119,13 @@ export async function saveCategory(input: CategoryFormInput): Promise<ActionResu
       if (hasChildren) return fail(t.categories.hasChildren, "parentId");
     }
     // Moving to another level puts the category at the end of its new siblings; otherwise the position stays.
-    const before = await db.query.categories.findFirst({ where: eq(categories.id, data.id), columns: { parentId: true } });
-    const moved = (before?.parentId ?? null) !== parentId;
+    const before = await db.query.categories.findFirst({
+      where: eq(categories.id, data.id),
+      columns: { parentId: true, updatedAt: true },
+    });
+    if (!before) return fail(t.conflict.gone);
+    if (isStale(before.updatedAt, guard)) return fail(await conflictMessage("category", data.id), CONFLICT_FIELD);
+    const moved = (before.parentId ?? null) !== parentId;
     const snapshotBefore = await categorySnapshot(data.id);
     await db
       .update(categories)
