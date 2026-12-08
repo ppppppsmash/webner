@@ -365,12 +365,55 @@ async function main() {
     await page.getByText("已刪除 1 件商品").waitFor({ state: "hidden" });
     log("bulk actions: status, category and delete for the checked products");
 
+    // restore from the history: a saved change is taken back, the status stays as it is
+    const volumeOf = () => page.waitForFunction(() => (document.querySelector("#volume") as HTMLInputElement | null)?.value || null);
+    const restoreFrom = async (action: string, button: string, toast: string) => {
+      await page.goto(`${BASE_URL}/management/history`);
+      await page.getByTestId("history-row").filter({ hasText: action }).filter({ hasText: `測試商品 ${stamp}` }).first().getByRole("button", { name: "顯示詳細內容" }).click();
+      await page.getByTestId("history-restore").first().getByText(button).waitFor();
+      await page.getByTestId("history-restore").first().click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "還原", exact: true }).click();
+      await page.getByText(toast, { exact: true }).waitFor();
+    };
+    await page.goto(productUrl);
+    if ((await (await volumeOf()).jsonValue()) !== "100ml") throw new Error("expected the volume of the test product to be 100ml");
+    await page.getByRole("tab", { name: "分類與規格" }).click();
+    await page.fill("#volume", "250ml");
+    await page.getByRole("button", { name: "儲存" }).first().click();
+    await page.getByText("商品已更新").waitFor();
+    await restoreFrom("更新商品", "還原到這次變更之前", "商品已還原");
+    await page.getByTestId("history-row").filter({ hasText: "還原商品" }).filter({ hasText: `測試商品 ${stamp}` }).first().waitFor();
+    await page.goto(productUrl);
+    const restoredVolume = await (await volumeOf()).jsonValue();
+    if (restoredVolume !== "100ml") throw new Error(`restore did not bring the volume back: ${restoredVolume}`);
+    log("history restore: a saved change is taken back");
+    await page.goto(`${BASE_URL}/management/products`);
+    await row.first().waitFor();
+
     // delete product via row menu
-    await row.getByRole("button", { name: "操作" }).click();
-    await page.getByRole("menuitem", { name: "刪除" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
-    await page.getByText("商品已刪除").waitFor();
+    const deleteTestProduct = async () => {
+      await row.getByRole("button", { name: "操作" }).click();
+      await page.getByRole("menuitem", { name: "刪除" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
+      await page.getByText("商品已刪除").waitFor();
+      await page.getByText("商品已刪除").waitFor({ state: "hidden" });
+    };
+    await deleteTestProduct();
     log("product deleted");
+
+    // restore from the history: the deleted product comes back under the same address, as a draft with its picture
+    await restoreFrom("刪除商品", "還原已刪除的商品", "商品已還原為草稿");
+    await page.waitForURL(productUrl);
+    await page.waitForFunction(
+      (expected) => (document.querySelector('input[name="name.de"]') as HTMLInputElement | null)?.value === expected,
+      `E2E Produkt ${stamp}`,
+    );
+    await page.getByRole("tab", { name: "圖片與影片" }).click();
+    await page.locator('img[src^="/uploads/images/"]:visible').first().waitFor();
+    await page.goto(`${BASE_URL}/management/products`);
+    await row.getByText("草稿").first().waitFor();
+    await deleteTestProduct();
+    log("history restore: a deleted product is created again as a draft");
 
     // media library: uploaded file survives product deletion, is unused, and can be deleted there
     await page.goto(`${BASE_URL}/management/media`);
