@@ -155,21 +155,21 @@ export function RichTextEditor({ value, onChange, disabled, placeholder, classNa
         <ToolButton label={t.editor.underline} active={state.underline} disabled={tools} onClick={() => editor.chain().focus().toggleUnderline().run()}>
           <UnderlineIcon />
         </ToolButton>
-        <Separator orientation="vertical" className="mx-1 h-5!" />
+        <Separator orientation="vertical" className="mx-1 h-5! self-center!" />
         <ToolButton label={t.editor.heading2} active={state.h2} disabled={tools} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
           <Heading2Icon />
         </ToolButton>
         <ToolButton label={t.editor.heading3} active={state.h3} disabled={tools} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
           <Heading3Icon />
         </ToolButton>
-        <Separator orientation="vertical" className="mx-1 h-5!" />
+        <Separator orientation="vertical" className="mx-1 h-5! self-center!" />
         <ToolButton label={t.editor.bulletList} active={state.bulletList} disabled={tools} onClick={() => editor.chain().focus().toggleBulletList().run()}>
           <ListIcon />
         </ToolButton>
         <ToolButton label={t.editor.orderedList} active={state.orderedList} disabled={tools} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
           <ListOrderedIcon />
         </ToolButton>
-        <Separator orientation="vertical" className="mx-1 h-5!" />
+        <Separator orientation="vertical" className="mx-1 h-5! self-center!" />
         <ToolButton label={t.editor.link} active={state.link} disabled={tools} onClick={setLink}>
           <Link2Icon />
         </ToolButton>
