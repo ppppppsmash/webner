@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { reorderProducts } from "@/actions/products";
 import { DragHandle } from "@/components/management/drag-handle";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -35,6 +36,7 @@ import {
 } from "@/lib/product-translation";
 import { PRODUCT_VISIBILITIES, type ProductVisibility } from "@/lib/product-visibility";
 import { cn } from "@/lib/utils";
+import { BulkActions, type CategoryOption } from "./bulk-actions";
 import { ProductCellActions } from "./cell-actions";
 import { VisibilitySelect } from "./visibility-select";
 
@@ -60,7 +62,7 @@ export type ProductColumn = {
 
 type Filter = "all" | ProductVisibility;
 
-const COLUMN_COUNT = 9;
+const COLUMN_COUNT = 10;
 
 const TRANSLATION_CHIP: Record<TranslationState, string> = {
   complete: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
@@ -114,10 +116,12 @@ interface RowProps {
   isFirst: boolean;
   isLast: boolean;
   disabled: boolean;
+  selected: boolean;
+  onSelect: (id: string, selected: boolean) => void;
   onMove: (id: string, to: "top" | "bottom") => void;
 }
 
-function SortableRow({ row, position, isFirst, isLast, disabled, onMove }: RowProps) {
+function SortableRow({ row, position, isFirst, isLast, disabled, selected, onSelect, onMove }: RowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: row.id,
     disabled,
@@ -128,8 +132,12 @@ function SortableRow({ row, position, isFirst, isLast, disabled, onMove }: RowPr
     <TableRow
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
+      data-state={selected ? "selected" : undefined}
       className={cn(isDragging && "relative z-10 bg-muted shadow-md")}
     >
+      <TableCell className="w-px pr-0 pl-3">
+        <Checkbox checked={selected} onCheckedChange={(v) => onSelect(row.id, v)} aria-label={t.products.selectRow(title)} />
+      </TableCell>
       <TableCell className="w-px px-3">
         <div className="flex items-center gap-1.5">
           <DragHandle
@@ -223,7 +231,15 @@ function SortableRow({ row, position, isFirst, isLast, disabled, onMove }: RowPr
  * Product list. Rows are in the order of the public site and can be dragged by the handle
  * (or moved with the keyboard: focus the handle, Space, arrows, Space). The order is saved on drop.
  */
-export function ProductsTable({ data, initialTranslation = "all" }: { data: ProductColumn[]; initialTranslation?: TranslationFilter }) {
+export function ProductsTable({
+  data,
+  categories,
+  initialTranslation = "all",
+}: {
+  data: ProductColumn[];
+  categories: CategoryOption[];
+  initialTranslation?: TranslationFilter;
+}) {
   const dndId = useId();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -255,6 +271,18 @@ export function ProductsTable({ data, initialTranslation = "all" }: { data: Prod
         (!q || [d.name, d.nameDe, d.slug, d.itemName, ...d.tags].some((s) => s.toLowerCase().includes(q))),
     );
   }, [ordered, filter, query, translation]);
+
+  // Checked rows. Only the ones in the list right now count, so a search or filter never acts on rows out of sight.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const selectedIds = useMemo(() => visible.filter((d) => selected.has(d.id)).map((d) => d.id), [visible, selected]);
+  const onSelect = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const allSelected = visible.length > 0 && selectedIds.length === visible.length;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -328,6 +356,10 @@ export function ProductsTable({ data, initialTranslation = "all" }: { data: Prod
         </Select>
       </div>
 
+      {selectedIds.length ? (
+        <BulkActions ids={selectedIds} categories={categories} onDone={() => setSelected(new Set())} onClear={() => setSelected(new Set())} />
+      ) : null}
+
       <p className="flex items-center gap-1 text-xs text-muted-foreground">
         <GripVerticalIcon className="size-3.5 shrink-0" />
         {t.products.orderHint}
@@ -344,6 +376,15 @@ export function ProductsTable({ data, initialTranslation = "all" }: { data: Prod
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
+                <TableHead className="w-px pr-0 pl-3">
+                  <Checkbox
+                    checked={allSelected}
+                    indeterminate={selectedIds.length > 0 && !allSelected}
+                    disabled={!visible.length}
+                    onCheckedChange={(v) => setSelected(v ? new Set(visible.map((d) => d.id)) : new Set())}
+                    aria-label={t.products.selectAll}
+                  />
+                </TableHead>
                 <TableHead className="px-3">{t.common.sortOrder}</TableHead>
                 <TableHead className="px-3" />
                 <TableHead className="px-3">{t.products.name}</TableHead>
@@ -368,6 +409,8 @@ export function ProductsTable({ data, initialTranslation = "all" }: { data: Prod
                         isFirst={position === 1}
                         isLast={position === ordered.length}
                         disabled={pending}
+                        selected={selected.has(row.id)}
+                        onSelect={onSelect}
                         onMove={onMove}
                       />
                     );

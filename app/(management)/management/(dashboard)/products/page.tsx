@@ -8,7 +8,9 @@ import { formatDateTime } from "@/lib/format";
 import { t } from "@/lib/i18n/admin";
 import { pickText } from "@/lib/i18n/locales";
 import { parseTranslationFilter, translationStatus } from "@/lib/product-translation";
+import { listCategoryOptions } from "@/lib/queries/categories";
 import { listProducts } from "@/lib/queries/products";
+import type { CategoryOption } from "./components/bulk-actions";
 import { ProductsTable, type ProductColumn } from "./components/products-table";
 
 export const metadata: Metadata = { title: t.products.title };
@@ -16,7 +18,14 @@ export const metadata: Metadata = { title: t.products.title };
 type SearchParams = Promise<{ translation?: string | string[] }>;
 
 async function ProductsContent({ searchParams }: { searchParams: SearchParams }) {
-  const [rows, { translation }] = await Promise.all([listProducts(), searchParams]);
+  const [rows, categoryRows, { translation }] = await Promise.all([listProducts(), listCategoryOptions(), searchParams]);
+  // Options of the bulk "add to category" dialog: "parent › child", in tree order.
+  const categoryNames = new Map(categoryRows.map((c) => [c.id, pickText(c.name, "zh-TW")]));
+  const categories: CategoryOption[] = categoryRows.map((c) => {
+    const name = categoryNames.get(c.id) ?? "";
+    const parent = c.parentId ? categoryNames.get(c.parentId) : null;
+    return { value: c.id, label: parent ? `${parent} › ${name}` : name };
+  });
   const translationFilter = parseTranslationFilter(Array.isArray(translation) ? translation[0] : translation);
   const data: ProductColumn[] = rows.map((p) => ({
     id: p.id,
@@ -56,7 +65,7 @@ async function ProductsContent({ searchParams }: { searchParams: SearchParams })
           </div>
         }
       />
-      <ProductsTable data={data} initialTranslation={translationFilter} />
+      <ProductsTable data={data} categories={categories} initialTranslation={translationFilter} />
     </>
   );
 }

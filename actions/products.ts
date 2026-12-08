@@ -1,11 +1,11 @@
 "use server";
 
-import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { db } from "@/db";
-import { productCategories, productImages, productRelations, products, productVideos } from "@/db/schema";
+import { categories, productCategories, productImages, productRelations, products, productVideos } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { requireAdmin } from "@/lib/auth/guard";
 import { diffSnapshots, findMove, historyLabel, productSnapshot, recordHistory } from "@/lib/history-log";
@@ -305,4 +305,123 @@ export async function setProductVisibility(id: string, visibility: ProductVisibi
   updateTag(CACHE_TAGS.products);
   updateTag(CACHE_TAGS.product(id));
   return ok(undefined);
+}
+
+// ---------------------------------------------------------------------------
+// Bulk actions of the product list (checked rows)
+// ---------------------------------------------------------------------------
+const bulkIdsSchema = z.array(z.uuid()).min(1).max(500);
+
+const parseBulkIds = (ids: string[]) => {
+  const parsed = bulkIdsSchema.safeParse(ids);
+  return parsed.success ? [...new Set(parsed.data)] : null;
+};
+
+function refreshProducts(ids: string[]) {
+  revalidatePath(PATH);
+  updateTag(CACHE_TAGS.products);
+  for (const id of ids) updateTag(CACHE_TAGS.product(id));
+}
+
+/** Set the status of several products. Products already in that status are left alone (no history line). */
+export async function setProductsVisibility(ids: string[], visibility: ProductVisibility): Promise<ActionResult<{ count: number }>> {
+  const me = await requireAdmin();
+  const wanted = parseBulkIds(ids);
+  if (!wanted || !PRODUCT_VISIBILITIES.includes(visibility)) return fail(t.common.somethingWentWrong);
+
+  const rows = await db
+    .select({ id: products.id, name: products.name, visibility: products.visibility })
+    .from(products)
+    .where(inArray(products.id, wanted));
+  const changed = rows.filter((r) => r.visibility !== visibility);
+  if (changed.length) {
+    await db
+      .update(products)
+      .set({ visibility })
+      .where(
+        inArray(
+          products.id,
+          changed.map((r) => r.id),
+        ),
+      );
+  }
+  for (const row of changed) {
+    await recordHistory({
+      action: "product.visibility",
+      actor: me,
+      target: { type: "product", id: row.id, label: historyLabel(row.name) },
+      changes: [{ field: "visibility", before: row.visibility, after: visibility }],
+    });
+  }
+
+  refreshProducts(changed.map((r) => r.id));
+  return ok({ count: changed.length });
+}
+
+/** Delete several products. Files stay in the media library, like `deleteProduct`. */
+export async function deleteProducts(ids: string[]): Promise<ActionResult<{ count: number }>> {
+  const me = await requireAdmin();
+  const wanted = parseBulkIds(ids);
+  if (!wanted) return fail(t.common.somethingWentWrong);
+
+  const snapshots = [];
+  for (const id of wanted) {
+    const before = await productSnapshot(id);
+    if (before) snapshots.push({ id, ...before });
+  }
+  if (snapshots.length) {
+    await db.delete(products).where(
+      inArray(
+        products.id,
+        snapshots.map((s) => s.id),
+      ),
+    );
+  }
+  for (const s of snapshots) {
+    await recordHistory({
+      action: "product.delete",
+      actor: me,
+      target: { type: "product", id: s.id, label: s.label },
+      changes: diffSnapshots(s.snapshot, {}),
+    });
+  }
+
+  refreshProducts(snapshots.map((s) => s.id));
+  return ok({ count: snapshots.length });
+}
+
+/** Add one category to several products, after the categories they already have (the main category stays). */
+export async function addProductsToCategory(ids: string[], categoryId: string): Promise<ActionResult<{ count: number }>> {
+  const me = await requireAdmin();
+  const wanted = parseBulkIds(ids);
+  if (!wanted || !z.uuid().safeParse(categoryId).success) return fail(t.common.somethingWentWrong);
+  const category = await db.query.categories.findFirst({ where: eq(categories.id, categoryId), columns: { id: true } });
+  if (!category) return fail(t.common.somethingWentWrong);
+
+  const existing = await db.select({ id: products.id }).from(products).where(inArray(products.id, wanted));
+  const already = await db
+    .select({ productId: productCategories.productId })
+    .from(productCategories)
+    .where(and(eq(productCategories.categoryId, categoryId), inArray(productCategories.productId, wanted)));
+  const skip = new Set(already.map((r) => r.productId));
+  const targets = existing.map((r) => r.id).filter((id) => !skip.has(id));
+
+  for (const id of targets) {
+    const before = await productSnapshot(id);
+    await db.insert(productCategories).values({
+      productId: id,
+      categoryId,
+      sortOrder: sql`(select coalesce(max(${productCategories.sortOrder}), -1) + 1 from ${productCategories} where ${productCategories.productId} = ${id})`,
+    });
+    const after = await productSnapshot(id);
+    await recordHistory({
+      action: "product.update",
+      actor: me,
+      target: { type: "product", id, label: after?.label ?? null },
+      changes: diffSnapshots(before?.snapshot ?? {}, after?.snapshot ?? {}),
+    });
+  }
+
+  refreshProducts(targets);
+  return ok({ count: targets.length });
 }
