@@ -1,19 +1,21 @@
 "use client";
 
-import { FilmIcon, LinkIcon, TrashIcon } from "lucide-react";
+import { BrushCleaningIcon, FilmIcon, LinkIcon, TrashIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { deleteMedia } from "@/actions/media";
+import { deleteMedia, deleteUnusedMedia } from "@/actions/media";
 import { AlertModal } from "@/components/management/alert-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { MediaKind } from "@/db/schema";
+import { formatBytes } from "@/lib/format";
 import { t } from "@/lib/i18n/admin";
+import { MEDIA_CLEANUP_MIN_AGE_MS } from "@/lib/media-cleanup";
 import type { MediaUsage } from "@/lib/queries/media";
 
 export type MediaItem = {
@@ -23,25 +25,38 @@ export type MediaItem = {
   fileName: string;
   contentType: string;
   size: string;
+  bytes: number;
   createdAt: string;
+  /** Upload time in ms (the clean-up leaves the newest files alone) */
+  uploadedAt: number;
   products: MediaUsage[];
+  /** Used by the site settings (hero picture, site icon) */
+  inSettings: boolean;
 };
 
 type Filter = "all" | MediaKind;
+type UsageFilter = "all" | "used" | "unused";
+
+const isUsed = (m: MediaItem) => m.products.length > 0 || m.inSettings;
 const PAGE_SIZE = 40;
 
 export function MediaGrid({ items }: { items: MediaItem[] }) {
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>("all");
+  const [usage, setUsage] = useState<UsageFilter>("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
+  const [cleanup, setCleanup] = useState<{ items: MediaItem[]; recent: number } | null>(null);
   const [target, setTarget] = useState<MediaItem | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const filtered = useMemo(() => {
+  const matching = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((m) => (filter === "all" || m.kind === filter) && (!q || m.fileName.toLowerCase().includes(q)));
   }, [items, filter, query]);
+  // Unused files of the current kind / search: what the 未使用 tab shows and what the clean-up button deletes.
+  const unused = useMemo(() => matching.filter((m) => !isUsed(m)), [matching]);
+  const filtered = usage === "all" ? matching : usage === "unused" ? unused : matching.filter(isUsed);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pageCount - 1);
   const visible = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
@@ -60,8 +75,45 @@ export function MediaGrid({ items }: { items: MediaItem[] }) {
     });
   };
 
+  // Opened from the button: the age of each file is looked at then, not while rendering.
+  const openCleanup = () => {
+    const newest = Date.now() - MEDIA_CLEANUP_MIN_AGE_MS;
+    const old = unused.filter((m) => m.uploadedAt <= newest);
+    setCleanup({ items: old, recent: unused.length - old.length });
+  };
+
+  const onCleanup = () => {
+    // Nothing old enough to delete: the dialog only explains why, its button closes it.
+    if (!cleanup?.items.length) return setCleanup(null);
+    startTransition(async () => {
+      const result = await deleteUnusedMedia(cleanup.items.map((m) => m.id));
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      const { deleted, kept } = result.data;
+      if (!deleted) toast.info(t.media.cleanupNothing);
+      else toast.success(kept ? t.media.cleanupKept(deleted) : t.media.cleanupDone(deleted));
+      setCleanup(null);
+      router.refresh();
+    });
+  };
+
   return (
     <div className="space-y-4">
+      <AlertModal
+        open={cleanup !== null}
+        onOpenChange={(open) => !open && setCleanup(null)}
+        onConfirm={onCleanup}
+        loading={pending}
+        actionLabel={cleanup?.items.length ? undefined : t.common.confirm}
+        title={
+          cleanup?.items.length
+            ? t.media.cleanupTitle(cleanup.items.length, formatBytes(cleanup.items.reduce((sum, m) => sum + m.bytes, 0)))
+            : t.media.cleanupNothing
+        }
+        description={[t.media.cleanupDescription, cleanup?.recent ? t.media.cleanupRecentNote(cleanup.recent) : ""].filter(Boolean).join("")}
+      />
       <AlertModal
         open={target !== null}
         onOpenChange={(open) => !open && setTarget(null)}
@@ -93,12 +145,31 @@ export function MediaGrid({ items }: { items: MediaItem[] }) {
             <TabsTrigger value="video">{t.media.kinds.video}</TabsTrigger>
           </TabsList>
         </Tabs>
+        <Tabs
+          value={usage}
+          onValueChange={(v) => {
+            setUsage(v as UsageFilter);
+            setPage(0);
+          }}
+        >
+          <TabsList aria-label={t.media.usageFilter}>
+            <TabsTrigger value="all">{t.media.filterAll}</TabsTrigger>
+            <TabsTrigger value="used">{t.media.filterUsed}</TabsTrigger>
+            <TabsTrigger value="unused">{t.media.filterUnused(unused.length)}</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {unused.length ? (
+          <Button variant="outline" size="sm" className="ml-auto text-destructive" disabled={pending} onClick={openCleanup}>
+            <BrushCleaningIcon data-icon="inline-start" />
+            {t.media.cleanup(unused.length)}
+          </Button>
+        ) : null}
       </div>
 
       {visible.length ? (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {visible.map((m) => {
-            const used = m.products.length > 0;
+            const used = isUsed(m);
             return (
               <li key={m.id} className="flex flex-col overflow-hidden rounded-lg border bg-card" data-testid="media-card">
                 <div className="relative aspect-square bg-muted/40">
@@ -119,17 +190,19 @@ export function MediaGrid({ items }: { items: MediaItem[] }) {
                     {[m.contentType.split("/")[1]?.toUpperCase(), m.size, m.createdAt].filter(Boolean).join(" · ")}
                   </p>
                   <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
-                    {used ? (
+                    {m.products.length ? (
                       <Badge variant="secondary" title={m.products.map((p) => p.name).join("、")}>
                         {t.media.usedBy(m.products.length)}
                       </Badge>
-                    ) : (
+                    ) : null}
+                    {m.inSettings ? <Badge variant="secondary">{t.media.usedBySettings}</Badge> : null}
+                    {used ? null : (
                       <Badge variant="outline" className="text-muted-foreground">
                         {t.media.unused}
                       </Badge>
                     )}
                   </div>
-                  {used ? (
+                  {m.products.length ? (
                     <p className="truncate text-xs text-muted-foreground">
                       {m.products.map((p, i) => (
                         <span key={p.id}>

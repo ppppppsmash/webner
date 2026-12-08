@@ -18,8 +18,11 @@ async function MediaContent() {
     fileName: m.fileName ?? m.key.split("/").pop() ?? m.key,
     contentType: m.contentType,
     size: formatBytes(m.size),
+    bytes: m.size,
     createdAt: formatDateTime(m.createdAt).split(" ")[0],
+    uploadedAt: m.createdAt.getTime(),
     products: m.products,
+    inSettings: m.settings,
   }));
 
   return (
