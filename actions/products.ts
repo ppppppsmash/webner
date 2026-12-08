@@ -156,6 +156,89 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
 }
 
 /**
+ * Copy a product (texts, images, videos, categories, related products, tags, label) into a new draft right below it.
+ * The copy gets its own slug (`<slug>-copy`) and no item name (unique), and is never scheduled.
+ * Files are not copied: both products point at the same files in the media library.
+ */
+export async function duplicateProduct(id: string): Promise<ActionResult<{ id: string }>> {
+  const me = await requireAdmin();
+  if (!z.uuid().safeParse(id).success) return fail(t.common.somethingWentWrong);
+
+  const copyId = await db.transaction(async (tx) => {
+    const source = await tx.query.products.findFirst({
+      where: eq(products.id, id),
+      with: { images: true, videos: true, related: true, categories: true },
+    });
+    if (!source) return null;
+
+    const taken = new Set(
+      (await tx.select({ slug: products.slug }).from(products).where(sql`${products.slug} like ${`${source.slug}-copy%`}`)).map((r) => r.slug),
+    );
+    let slug = `${source.slug}-copy`;
+    for (let n = 2; taken.has(slug); n++) slug = `${source.slug}-copy-${n}`;
+
+    // Make room right below the source. Raw SQL on purpose: updated_at of the other products stays as it is.
+    await tx.execute(sql`update ${products} set sort_order = sort_order + 1 where ${products.sortOrder} > ${source.sortOrder}`);
+    const [row] = await tx
+      .insert(products)
+      .values({
+        slug,
+        name: source.name,
+        summary: source.summary,
+        description: source.description,
+        seoTitle: source.seoTitle,
+        seoDescription: source.seoDescription,
+        volume: source.volume,
+        itemName: null,
+        externalUrl: source.externalUrl,
+        visibility: "draft",
+        publishAt: null,
+        isFeatured: source.isFeatured,
+        badge: source.badge,
+        tags: source.tags,
+        sortOrder: source.sortOrder + 1,
+      })
+      .returning({ id: products.id });
+    const productId = row.id;
+
+    if (source.images.length) {
+      await tx
+        .insert(productImages)
+        .values(source.images.map((i) => ({ productId, url: i.url, alt: i.alt, sortOrder: i.sortOrder, isMain: i.isMain })));
+    }
+    if (source.videos.length) {
+      await tx
+        .insert(productVideos)
+        .values(source.videos.map((v) => ({ productId, kind: v.kind, url: v.url, title: v.title, sortOrder: v.sortOrder })));
+    }
+    if (source.categories.length) {
+      await tx
+        .insert(productCategories)
+        .values(source.categories.map((c) => ({ productId, categoryId: c.categoryId, sortOrder: c.sortOrder })));
+    }
+    if (source.related.length) {
+      await tx
+        .insert(productRelations)
+        .values(source.related.map((r) => ({ productId, relatedId: r.relatedId, sortOrder: r.sortOrder })));
+    }
+    return productId;
+  });
+  if (!copyId) return fail(t.common.somethingWentWrong);
+
+  const after = await productSnapshot(copyId);
+  await recordHistory({
+    action: "product.duplicate",
+    actor: me,
+    target: { type: "product", id: copyId, label: after?.label ?? null },
+    changes: diffSnapshots({}, after?.snapshot ?? {}),
+  });
+
+  revalidatePath(PATH);
+  updateTag(CACHE_TAGS.products);
+  return ok({ id: copyId });
+}
+
+/**
  * Save the list order (drag & drop in the product list). `orderedIds` is the whole list, first = first on the site.
  * Positions are renumbered 0..n-1, so there are never gaps or duplicates.
  */

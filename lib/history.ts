@@ -12,6 +12,7 @@ export const AUTH_ACTIONS = ["login.success", "login.failed", "logout"] as const
 
 export const OPERATION_ACTIONS = [
   "product.create",
+  "product.duplicate",
   "product.update",
   "product.delete",
   "product.visibility",

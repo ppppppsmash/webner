@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowDownToLineIcon, ArrowUpToLineIcon, CopyIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
+import { ArrowDownToLineIcon, ArrowUpToLineIcon, CopyIcon, CopyPlusIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { deleteProduct } from "@/actions/products";
+import { deleteProduct, duplicateProduct } from "@/actions/products";
 import { AlertModal } from "@/components/management/alert-modal";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +43,18 @@ export function ProductCellActions({ data, onMoveTop, onMoveBottom }: ProductCel
     });
   };
 
+  const onDuplicate = () => {
+    startTransition(async () => {
+      const result = await duplicateProduct(data.id);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(t.products.duplicated);
+      router.push(`/management/products/${result.data.id}`);
+    });
+  };
+
   return (
     <>
       <AlertModal open={open} onOpenChange={setOpen} onConfirm={onDelete} loading={pending} />
@@ -63,6 +75,10 @@ export function ProductCellActions({ data, onMoveTop, onMoveBottom }: ProductCel
           <DropdownMenuItem onClick={() => router.push(`/management/products/${data.id}`)}>
             <PencilIcon />
             {t.common.edit}
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={pending} onClick={onDuplicate}>
+            <CopyPlusIcon />
+            {t.products.duplicate}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
