@@ -12,6 +12,7 @@ import {
   type HistoryValue,
   type LoginFailReason,
   type LoginMethod,
+  type ProductRestore,
 } from "@/lib/history";
 import { LOCALES, pickText, type LocalizedText } from "@/lib/i18n/locales";
 import type { SiteSettings } from "@/lib/settings/schema";
@@ -83,6 +84,8 @@ export interface HistoryEntry {
   actor?: Actor | null;
   target?: { type: HistoryTarget; id?: string | null; label?: string | null };
   changes?: HistoryChange[];
+  /** Product content before this change (lib/product-restore.ts): the history screen can put it back. */
+  restore?: ProductRestore;
   method?: LoginMethod;
   reason?: LoginFailReason;
 }
@@ -117,6 +120,7 @@ export async function recordHistory(entry: HistoryEntry): Promise<void> {
       targetLabel: entry.target?.label ? clip(entry.target.label, 300) : null,
       details: {
         ...(entry.changes ? { changes: entry.changes } : {}),
+        ...(entry.restore ? { restore: entry.restore } : {}),
         ...(entry.method ? { method: entry.method } : {}),
         ...(entry.reason ? { reason: entry.reason } : {}),
       },

@@ -1,3 +1,6 @@
+import type { LocalizedText } from "@/lib/i18n/locales";
+import type { ProductBadge } from "@/lib/product-badges";
+
 /**
  * History of the management panel: logins and every change made by an administrator.
  * Constants and types only (no drizzle / server imports): the history screen (client) reads them too.
@@ -15,6 +18,7 @@ export const OPERATION_ACTIONS = [
   "product.duplicate",
   "product.update",
   "product.delete",
+  "product.restore",
   "product.visibility",
   "product.reorder",
   "product.import",
@@ -60,8 +64,33 @@ export type LoginFailReason = (typeof LOGIN_FAIL_REASONS)[number];
 export type HistoryValue = string | string[] | null;
 export type HistoryChange = { field: string; before: HistoryValue; after: HistoryValue };
 
+/**
+ * The whole content of a product before a change or a deletion, so that the history line can put it back
+ * (lib/product-restore.ts writes it, actions/product-restore.ts reads it). Status, schedule and position are not kept.
+ */
+export type ProductRestore = {
+  name: LocalizedText;
+  summary: LocalizedText;
+  description: LocalizedText;
+  seoTitle: LocalizedText;
+  seoDescription: LocalizedText;
+  slug: string;
+  volume: string | null;
+  itemName: string | null;
+  externalUrl: string | null;
+  isFeatured: boolean;
+  badge: ProductBadge | null;
+  tags: string[];
+  images: { url: string; alt: string | null }[];
+  videos: { kind: "file" | "embed"; url: string; title: string | null }[];
+  categoryIds: string[];
+  relatedIds: string[];
+};
+
 export type HistoryDetails = {
   changes?: HistoryChange[];
+  /** Product lines only. Left out of the history list (lib/queries/history.ts), which only says whether it is there. */
+  restore?: ProductRestore;
   method?: LoginMethod;
   reason?: LoginFailReason;
 };

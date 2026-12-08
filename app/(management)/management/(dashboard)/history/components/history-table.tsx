@@ -1,8 +1,13 @@
 "use client";
 
-import { ArrowRightIcon, ChevronDownIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, Undo2Icon } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Fragment, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { restoreProduct } from "@/actions/product-restore";
+import { AlertModal } from "@/components/management/alert-modal";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type {
@@ -37,6 +42,8 @@ export type OperationRow = RowBase & {
   targetGone: boolean;
   method: LoginMethod | null;
   changes: HistoryChange[];
+  /** A product line that kept the content from before the change: it can be put back */
+  restorable: boolean;
 };
 
 export type LoginRow = RowBase & {
@@ -226,6 +233,46 @@ function EmptyRow({ colSpan }: { colSpan: number }) {
 // Operations
 // ---------------------------------------------------------------------------
 
+/** "Restore" under the details of a product line: the product goes back to what it was before that change. */
+function RestoreButton({ row }: { row: OperationRow }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const gone = row.targetGone;
+
+  const restore = () =>
+    startTransition(async () => {
+      const result = await restoreProduct(row.id);
+      if (!result.ok) {
+        toast.error(result.error);
+        setOpen(false);
+        return;
+      }
+      toast.success(result.data.recreated ? t.history.restoredAsDraft : t.history.restored);
+      setOpen(false);
+      if (result.data.recreated) router.push(`/management/products/${result.data.id}`);
+      else router.refresh();
+    });
+
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" data-testid="history-restore" onClick={() => setOpen(true)}>
+        <Undo2Icon />
+        {gone ? t.history.restoreDeleted : t.history.restore}
+      </Button>
+      <AlertModal
+        open={open}
+        onOpenChange={setOpen}
+        onConfirm={restore}
+        loading={pending}
+        title={gone ? t.history.restoreDeletedTitle(row.targetLabel) : t.history.restoreTitle(row.targetLabel)}
+        description={gone ? t.history.restoreDeletedDescription : t.history.restoreDescription}
+        actionLabel={t.history.restoreAction}
+      />
+    </>
+  );
+}
+
 export function OperationsTable({ rows }: { rows: OperationRow[] }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (id: string) =>
@@ -323,6 +370,7 @@ export function OperationsTable({ rows }: { rows: OperationRow[] }) {
                         ) : (
                           <p className="text-sm text-muted-foreground">{t.history.noChanges}</p>
                         )}
+                        {row.restorable ? <RestoreButton row={row} /> : null}
                         <Details row={row} method={row.method} />
                       </TableCell>
                     </TableRow>

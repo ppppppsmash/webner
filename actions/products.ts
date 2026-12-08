@@ -12,6 +12,7 @@ import { diffSnapshots, findMove, historyLabel, productSnapshot, recordHistory }
 import { t } from "@/lib/i18n/admin";
 import { CONFLICT_FIELD, isStale, type SaveGuard } from "@/lib/save-conflict";
 import { conflictMessage } from "@/lib/save-conflict-message";
+import { productRestoreData } from "@/lib/product-restore";
 import { slugFromName } from "@/lib/slug";
 import type { ProductVisibility } from "@/lib/product-visibility";
 import { PRODUCT_VISIBILITIES } from "@/lib/product-visibility";
@@ -68,6 +69,7 @@ export async function saveProduct(input: ProductFormInput, guard?: SaveGuard): P
   };
 
   const before = data.id ? await productSnapshot(data.id) : null;
+  const restore = data.id ? await productRestoreData(data.id) : null;
 
   const saved = await db.transaction(async (tx) => {
     let productId = data.id;
@@ -140,6 +142,7 @@ export async function saveProduct(input: ProductFormInput, guard?: SaveGuard): P
     actor: me,
     target: { type: "product", id, label: after?.label ?? historyLabel(name) },
     changes: diffSnapshots(before?.snapshot ?? {}, after?.snapshot ?? {}),
+    restore: restore ?? undefined,
   });
 
   revalidatePath(PATH);
@@ -152,6 +155,7 @@ export async function saveProduct(input: ProductFormInput, guard?: SaveGuard): P
 export async function deleteProduct(id: string): Promise<ActionResult> {
   const me = await requireAdmin();
   const before = await productSnapshot(id);
+  const restore = await productRestoreData(id);
 
   // Uploaded files stay in the media library (they may be reused by other products);
   // they are removed from the library page instead.
@@ -162,6 +166,7 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
       actor: me,
       target: { type: "product", id, label: before.label },
       changes: diffSnapshots(before.snapshot, {}),
+      restore: restore ?? undefined,
     });
   }
 
@@ -383,7 +388,7 @@ export async function deleteProducts(ids: string[]): Promise<ActionResult<{ coun
   const snapshots = [];
   for (const id of wanted) {
     const before = await productSnapshot(id);
-    if (before) snapshots.push({ id, ...before });
+    if (before) snapshots.push({ id, ...before, restore: await productRestoreData(id) });
   }
   if (snapshots.length) {
     await db.delete(products).where(
@@ -399,6 +404,7 @@ export async function deleteProducts(ids: string[]): Promise<ActionResult<{ coun
       actor: me,
       target: { type: "product", id: s.id, label: s.label },
       changes: diffSnapshots(s.snapshot, {}),
+      restore: s.restore ?? undefined,
     });
   }
 
@@ -424,6 +430,7 @@ export async function addProductsToCategory(ids: string[], categoryId: string): 
 
   for (const id of targets) {
     const before = await productSnapshot(id);
+    const restore = await productRestoreData(id);
     await db.insert(productCategories).values({
       productId: id,
       categoryId,
@@ -437,6 +444,7 @@ export async function addProductsToCategory(ids: string[], categoryId: string): 
       actor: me,
       target: { type: "product", id, label: after?.label ?? null },
       changes: diffSnapshots(before?.snapshot ?? {}, after?.snapshot ?? {}),
+      restore: restore ?? undefined,
     });
   }
 

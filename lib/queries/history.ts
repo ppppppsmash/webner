@@ -1,8 +1,16 @@
 import "server-only";
-import { and, count, desc, eq, gte, ilike, inArray, lt, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, gte, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { activityLogs, admins, categories, media, products } from "@/db/schema";
-import { AUTH_ACTIONS, HISTORY_PAGE_SIZE, HISTORY_TARGETS, type AuthAction, type HistoryKind, type HistoryTarget } from "@/lib/history";
+import {
+  AUTH_ACTIONS,
+  HISTORY_PAGE_SIZE,
+  HISTORY_TARGETS,
+  type AuthAction,
+  type HistoryDetails,
+  type HistoryKind,
+  type HistoryTarget,
+} from "@/lib/history";
 
 export interface HistoryFilter {
   kind: HistoryKind;
@@ -60,7 +68,12 @@ export async function listHistory(filter: HistoryFilter) {
   const pages = Math.max(1, Math.ceil(Number(total) / HISTORY_PAGE_SIZE));
   const page = Math.min(Math.max(1, Math.floor(filter.page ?? 1) || 1), pages);
   const rows = await db
-    .select()
+    .select({
+      ...getTableColumns(activityLogs),
+      // The content kept for a restore is a whole product: the list only needs to know that it is there.
+      details: sql<Omit<HistoryDetails, "restore">>`${activityLogs.details} - 'restore'`,
+      restorable: sql<boolean>`jsonb_exists(${activityLogs.details}, 'restore')`,
+    })
     .from(activityLogs)
     .where(condition)
     .orderBy(desc(activityLogs.createdAt), desc(activityLogs.id))

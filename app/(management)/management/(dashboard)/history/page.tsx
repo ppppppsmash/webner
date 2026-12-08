@@ -95,6 +95,7 @@ async function HistoryContent({ searchParams }: Pick<PageProps<"/management/hist
           targetGone: Boolean(r.targetId) && !exists,
           method: r.details.method ?? null,
           changes: r.details.changes ?? [],
+          restorable: r.restorable && r.targetType === "product",
         };
       });
     table = <OperationsTable rows={rows} />;
