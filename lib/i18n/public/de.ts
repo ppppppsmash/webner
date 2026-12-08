@@ -98,7 +98,6 @@ export const de: PublicDictionary = {
     distributor: "Offizieller Partner in Taiwan",
     distributorBody: "久保雅司國際股份有限公司 · Taipei",
     rights: "Alle Rechte vorbehalten.",
-    management: "Verwaltung",
   },
   notFound: {
     title: "Seite nicht gefunden",

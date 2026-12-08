@@ -76,7 +76,6 @@ export interface PublicDictionary {
     distributor: string;
     distributorBody: string;
     rights: string;
-    management: string;
   };
   notFound: {
     title: string;

@@ -97,7 +97,6 @@ export const zhTW: PublicDictionary = {
     distributor: "台灣官方合作夥伴",
     distributorBody: "久保雅司國際股份有限公司 · 台北",
     rights: "版權所有。",
-    management: "管理後台",
   },
   notFound: {
     title: "找不到頁面",

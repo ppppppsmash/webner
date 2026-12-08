@@ -70,9 +70,6 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
             <Suspense fallback={null}>
               <LocaleSwitcher current={locale} label={d.nav.language} tone="tint" side="up" align="start" />
             </Suspense>
-            <Link href="/management" className="py-1.5 hover:text-brand">
-              {d.footer.management}
-            </Link>
           </div>
         </div>
       </div>

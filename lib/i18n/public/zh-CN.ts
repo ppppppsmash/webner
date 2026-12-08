@@ -97,7 +97,6 @@ export const zhCN: PublicDictionary = {
     distributor: "台湾官方合作伙伴",
     distributorBody: "久保雅司國際股份有限公司 · 台北",
     rights: "版权所有。",
-    management: "管理后台",
   },
   notFound: {
     title: "找不到页面",
