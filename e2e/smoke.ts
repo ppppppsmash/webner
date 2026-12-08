@@ -324,6 +324,8 @@ async function main() {
     await page.getByText("已刪除 1 件商品").waitFor();
     await page.getByRole("alertdialog").waitFor({ state: "hidden" });
     await page.getByPlaceholder("搜尋商品名稱或管理標籤").fill("");
+    // the refreshed list: the copy's row goes away, one row is left
+    await row.nth(1).waitFor({ state: "detached" });
     await row.waitFor();
     if ((await row.getByTestId("product-position").innerText()).trim() !== "1") throw new Error("bulk delete removed the wrong product");
     await page.getByText("已刪除 1 件商品").waitFor({ state: "hidden" });
@@ -472,9 +474,28 @@ async function main() {
       log("site name colour is applied to the logo");
     }
     await page.fill("#siteName", "webner");
+    // unsaved changes: a link in the sidebar is held until the question is answered
+    const leaveDialog = page.getByRole("alertdialog").filter({ hasText: "有尚未儲存的變更" });
+    await page.getByRole("link", { name: "媒體庫" }).click();
+    await leaveDialog.getByRole("button", { name: "繼續編輯" }).click();
+    await leaveDialog.waitFor({ state: "hidden" });
+    if (!page.url().endsWith("/management/settings")) throw new Error("staying must keep the settings page");
+    if ((await page.inputValue("#siteName")) !== "webner") throw new Error("staying must keep the unsaved value");
     await page.getByRole("button", { name: "儲存" }).click();
     await page.getByText("設定已儲存").waitFor();
     log("settings saved");
+    // saved: leaving is not questioned any more
+    await page.getByRole("link", { name: "媒體庫" }).click();
+    await page.waitForURL(/\/management\/media$/);
+    // changed again: "leave without saving" goes on to the link that was clicked
+    await page.goto(`${BASE_URL}/management/settings`);
+    await page.waitForFunction(() => (document.querySelector("#siteName") as HTMLInputElement | null)?.value !== "");
+    await page.fill("#siteName", `unsaved ${stamp}`);
+    await page.getByRole("link", { name: "媒體庫" }).click();
+    await leaveDialog.getByRole("button", { name: "不儲存並離開" }).click();
+    await page.waitForURL(/\/management\/media$/);
+    await page.goto(`${BASE_URL}/management/settings`);
+    log("unsaved changes: asked before leaving, not asked after saving");
 
     // colour theme: chosen here, applied to the public site, then put back to the default
     const themeOnSite = async () => {
