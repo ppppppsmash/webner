@@ -277,6 +277,29 @@ async function main() {
     log("visibility changed to hidden, direct URL still works");
     await shot(page, "06-products-list");
 
+    // duplicate via row menu: opens the copy, a draft right below the original with its own slug
+    await row.getByRole("button", { name: "操作" }).click();
+    await page.getByRole("menuitem", { name: "建立副本" }).click();
+    await page.waitForURL((u) => /\/management\/products\/[0-9a-f-]{36}$/.test(u.pathname) && !productUrl.endsWith(u.pathname));
+    if ((await page.inputValue('input[name="name.de"]')) !== `E2E Produkt ${stamp}`) throw new Error("copy should keep the name");
+    await page.locator('img[src^="/uploads/images/"]').first().waitFor({ state: "attached" });
+    await page.getByRole("tab", { name: "網址與 SEO" }).click();
+    const copySlug = await page.inputValue("#slug");
+    if (copySlug !== `${productSlug}-copy`) throw new Error(`copy slug unexpected: ${copySlug}`);
+    await page.goto(`${BASE_URL}/management/products`);
+    const copyRow = row.filter({ hasText: "草稿" });
+    await copyRow.waitFor();
+    if ((await copyRow.getByTestId("product-position").innerText()).trim() !== "2") throw new Error("the copy should sit right below the original");
+    await copyRow.getByRole("button", { name: "操作" }).click();
+    await page.getByRole("menuitem", { name: "刪除" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
+    // the toast first: while the dialog is open the rows are hidden from the accessibility tree
+    await page.getByText("商品已刪除").waitFor();
+    await page.getByRole("alertdialog").waitFor({ state: "hidden" });
+    await copyRow.waitFor({ state: "detached" });
+    await page.getByText("商品已刪除").waitFor({ state: "hidden" });
+    log("product duplicated as a draft below the original, copy deleted");
+
     // delete product via row menu
     await row.getByRole("button", { name: "操作" }).click();
     await page.getByRole("menuitem", { name: "刪除" }).click();
@@ -574,7 +597,7 @@ async function main() {
     if (after !== before + 1) throw new Error(`visit counter went from ${before} to ${after}, expected +1`);
     log("visits are counted (crawlers and administrators are not)");
     // translation progress: the "n 件未完成" link opens the product list filtered by that language
-    const progress = page.getByTestId("translation-progress");
+    const progress = page.getByTestId("translation-progress").first();
     if (await progress.count()) {
       const todo = progress.locator("a").first();
       if (await todo.count()) {
