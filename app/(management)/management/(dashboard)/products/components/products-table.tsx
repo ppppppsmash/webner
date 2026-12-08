@@ -22,8 +22,17 @@ import { DragHandle } from "@/components/management/drag-handle";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n/admin";
+import { LOCALE_LABELS, LOCALES } from "@/lib/i18n/locales";
+import {
+  type LocaleTranslation,
+  matchesTranslationFilter,
+  type TranslationFilter,
+  type TranslationState,
+} from "@/lib/product-translation";
 import { PRODUCT_VISIBILITIES, type ProductVisibility } from "@/lib/product-visibility";
 import { cn } from "@/lib/utils";
 import { ProductCellActions } from "./cell-actions";
@@ -44,12 +53,59 @@ export type ProductColumn = {
   isFeatured: boolean;
   badge: string | null;
   tags: string[];
+  /** Per language: what is still missing (name / summary / description) */
+  translation: LocaleTranslation[];
   updatedAt: string;
 };
 
 type Filter = "all" | ProductVisibility;
 
-const COLUMN_COUNT = 8;
+const COLUMN_COUNT = 9;
+
+const TRANSLATION_CHIP: Record<TranslationState, string> = {
+  complete: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  partial: "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  empty: "border-dashed border-muted-foreground/40 text-muted-foreground/70",
+};
+
+const FIELD_LABELS = { name: t.products.name, summary: t.products.summary, description: t.products.description };
+
+function translationNote({ state, missing }: LocaleTranslation) {
+  if (state === "complete") return t.products.translationComplete;
+  if (state === "empty") return t.products.translationEmpty;
+  return t.products.translationMissing(missing.map((f) => FIELD_LABELS[f]).join("、"));
+}
+
+/** One chip per language: green = complete, amber = partly entered, dashed = nothing entered. */
+function TranslationChips({ status }: { status: LocaleTranslation[] }) {
+  return (
+    <ul className="flex gap-1" data-testid="product-translation">
+      {status.map((s) => (
+        <li key={s.locale}>
+          <Tooltip>
+            <TooltipTrigger
+              render={<span tabIndex={0} />}
+              data-locale={s.locale}
+              data-state={s.state}
+              className={cn(
+                "inline-flex h-5 min-w-7 cursor-default items-center justify-center rounded border px-1 text-[11px] font-medium",
+                TRANSLATION_CHIP[s.state],
+              )}
+            >
+              <span aria-hidden>{t.products.translationShort[s.locale]}</span>
+              <span className="sr-only">
+                {LOCALE_LABELS[s.locale]}：{translationNote(s)}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              {LOCALE_LABELS[s.locale]}：{translationNote(s)}
+            </TooltipContent>
+          </Tooltip>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 interface RowProps {
   row: ProductColumn;
@@ -128,6 +184,9 @@ function SortableRow({ row, position, isFirst, isLast, disabled, onMove }: RowPr
         )}
       </TableCell>
       <TableCell className="px-3">
+        <TranslationChips status={row.translation} />
+      </TableCell>
+      <TableCell className="px-3">
         <div className="space-y-1">
           <VisibilitySelect id={row.id} visibility={row.visibility} />
           {row.scheduledAt ? (
@@ -164,10 +223,19 @@ function SortableRow({ row, position, isFirst, isLast, disabled, onMove }: RowPr
  * Product list. Rows are in the order of the public site and can be dragged by the handle
  * (or moved with the keyboard: focus the handle, Space, arrows, Space). The order is saved on drop.
  */
-export function ProductsTable({ data }: { data: ProductColumn[] }) {
+export function ProductsTable({ data, initialTranslation = "all" }: { data: ProductColumn[]; initialTranslation?: TranslationFilter }) {
   const dndId = useId();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [translation, setTranslation] = useState<TranslationFilter>(initialTranslation);
+  const translationItems = useMemo(() => {
+    const count = (f: TranslationFilter) => data.filter((d) => matchesTranslationFilter(d.translation, f)).length;
+    return [
+      { value: "all" as TranslationFilter, label: t.products.translationFilterAll },
+      { value: "any" as TranslationFilter, label: t.products.translationFilterAny(count("any")) },
+      ...LOCALES.map((l) => ({ value: l as TranslationFilter, label: t.products.translationFilterLocale(LOCALE_LABELS[l], count(l)) })),
+    ];
+  }, [data]);
   const [pending, startTransition] = useTransition();
 
   // Order shown right after a drop, until the server data comes back.
@@ -183,9 +251,10 @@ export function ProductsTable({ data }: { data: ProductColumn[] }) {
     return ordered.filter(
       (d) =>
         (filter === "all" || d.visibility === filter) &&
+        matchesTranslationFilter(d.translation, translation) &&
         (!q || [d.name, d.nameDe, d.slug, d.itemName, ...d.tags].some((s) => s.toLowerCase().includes(q))),
     );
-  }, [ordered, filter, query]);
+  }, [ordered, filter, query, translation]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -245,6 +314,18 @@ export function ProductsTable({ data }: { data: ProductColumn[] }) {
             ))}
           </TabsList>
         </Tabs>
+        <Select items={translationItems} value={translation} onValueChange={(v) => v && setTranslation(v as TranslationFilter)}>
+          <SelectTrigger className="min-w-36" aria-label={t.products.translationFilter}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {translationItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <p className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -267,6 +348,7 @@ export function ProductsTable({ data }: { data: ProductColumn[] }) {
                 <TableHead className="px-3" />
                 <TableHead className="px-3">{t.products.name}</TableHead>
                 <TableHead className="px-3">{t.products.category}</TableHead>
+                <TableHead className="px-3">{t.products.translation}</TableHead>
                 <TableHead className="px-3">{t.products.visibility}</TableHead>
                 <TableHead className="px-3">{t.products.featured}</TableHead>
                 <TableHead className="px-3">{t.common.updatedAt}</TableHead>

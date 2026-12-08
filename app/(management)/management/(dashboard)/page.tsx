@@ -10,11 +10,16 @@ import { formatDateTime } from "@/lib/format";
 import { t } from "@/lib/i18n/admin";
 import { pickText } from "@/lib/i18n/locales";
 import { LOCALE_LABELS, isLocale } from "@/lib/i18n/locales";
-import { getDashboardStats, getRecentProducts } from "@/lib/queries/dashboard";
+import { getDashboardStats, getRecentProducts, getTranslationProgress } from "@/lib/queries/dashboard";
 import { getViewStats, STATS_DAYS } from "@/lib/queries/stats";
 
 async function DashboardContent() {
-  const [stats, recent, views] = await Promise.all([getDashboardStats(), getRecentProducts(), getViewStats()]);
+  const [stats, recent, views, translation] = await Promise.all([
+    getDashboardStats(),
+    getRecentProducts(),
+    getViewStats(),
+    getTranslationProgress(),
+  ]);
   const localeTotal = views.locales.reduce((sum, l) => sum + l.views, 0);
   const number = new Intl.NumberFormat("zh-TW");
   const visitCards = [
@@ -142,6 +147,44 @@ async function DashboardContent() {
           </div>
         </CardContent>
       </Card>
+
+      {translation.total ? (
+        <Card data-testid="translation-progress">
+          <CardHeader>
+            <CardTitle>{t.dashboard.translation}</CardTitle>
+            <CardDescription>{t.dashboard.translationHint}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              {translation.locales.map((l) => {
+                const todo = translation.total - l.done;
+                return (
+                  <li key={l.locale} data-locale={l.locale}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-medium">{LOCALE_LABELS[l.locale]}</span>
+                      <span className="text-muted-foreground tabular-nums">{t.dashboard.translationDone(l.done, translation.total)}</span>
+                    </div>
+                    <div aria-hidden className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(l.done / translation.total) * 100}%` }} />
+                    </div>
+                    {todo ? (
+                      <Link
+                        href={`/management/products?translation=${l.locale}`}
+                        className="mt-1.5 inline-flex items-center gap-1 text-xs text-amber-700 hover:underline dark:text-amber-400"
+                      >
+                        {t.dashboard.translationTodo(todo)}
+                        <ArrowRightIcon className="size-3" />
+                      </Link>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-muted-foreground">{t.dashboard.translationAllDone}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">

@@ -7,13 +7,17 @@ import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { t } from "@/lib/i18n/admin";
 import { pickText } from "@/lib/i18n/locales";
+import { parseTranslationFilter, translationStatus } from "@/lib/product-translation";
 import { listProducts } from "@/lib/queries/products";
 import { ProductsTable, type ProductColumn } from "./components/products-table";
 
 export const metadata: Metadata = { title: t.products.title };
 
-async function ProductsContent() {
-  const rows = await listProducts();
+type SearchParams = Promise<{ translation?: string | string[] }>;
+
+async function ProductsContent({ searchParams }: { searchParams: SearchParams }) {
+  const [rows, { translation }] = await Promise.all([listProducts(), searchParams]);
+  const translationFilter = parseTranslationFilter(Array.isArray(translation) ? translation[0] : translation);
   const data: ProductColumn[] = rows.map((p) => ({
     id: p.id,
     name: pickText(p.name, "zh-TW"),
@@ -30,6 +34,7 @@ async function ProductsContent() {
     isFeatured: p.isFeatured,
     badge: p.badge ? t.products.badges[p.badge] : null,
     tags: p.tags,
+    translation: translationStatus(p),
     updatedAt: formatDateTime(p.updatedAt),
   }));
 
@@ -51,15 +56,15 @@ async function ProductsContent() {
           </div>
         }
       />
-      <ProductsTable data={data} />
+      <ProductsTable data={data} initialTranslation={translationFilter} />
     </>
   );
 }
 
-export default function ProductsPage() {
+export default function ProductsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <PageSuspense>
-      <ProductsContent />
+      <ProductsContent searchParams={searchParams} />
     </PageSuspense>
   );
 }
