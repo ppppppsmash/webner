@@ -220,7 +220,8 @@ async function main() {
 
     // list shows product + inline visibility select (公開 → 隱藏)
     await page.goto(`${BASE_URL}/management/products`);
-    await page.getByText(`測試商品 ${stamp}`).waitFor();
+    // .first(): while the page streams in, the hidden streamed copy and the revealed one can coexist for a moment
+    await page.getByText(`測試商品 ${stamp}`).first().waitFor();
     const row = page.getByRole("row").filter({ hasText: `測試商品 ${stamp}` });
     await row.getByText(`e2e-tag-${stamp}`).waitFor();
     await page.getByPlaceholder("搜尋商品名稱或管理標籤").fill(`e2e-tag-${stamp}`);
@@ -228,6 +229,22 @@ async function main() {
     if ((await page.getByRole("row").count()) !== 2) throw new Error("tag search should match exactly one product row");
     await page.getByPlaceholder("搜尋商品名稱或管理標籤").fill("");
     log("management tag saved, shown in list and searchable");
+
+    // translation status: de has a name and a description, zh-TW only a name, en / zh-CN nothing
+    for (const [locale, state] of [["de", "complete"], ["zh-TW", "partial"], ["en", "empty"], ["zh-CN", "empty"]]) {
+      const actual = await row.locator(`[data-testid="product-translation"] [data-locale="${locale}"]`).getAttribute("data-state");
+      if (actual !== state) throw new Error(`translation chip ${locale}: expected ${state}, got ${actual}`);
+    }
+    const translationFilter = page.getByRole("combobox", { name: "翻譯狀態" });
+    await translationFilter.click();
+    await page.getByRole("option", { name: /Deutsch 未完成/ }).click();
+    await row.waitFor({ state: "detached" });
+    await translationFilter.click();
+    await page.getByRole("option", { name: /繁體中文 未完成/ }).click();
+    await row.waitFor();
+    await translationFilter.click();
+    await page.getByRole("option", { name: "翻譯：全部" }).click();
+    log("translation status: chips per language, filter by incomplete language");
 
     // ordering: a new product is first; moving it with the keyboard (Space, ArrowDown, Space) saves position 2
     const position = row.getByTestId("product-position");
@@ -531,7 +548,7 @@ async function main() {
 
     // --- dashboard ----------------------------------------------------------
     await page.goto(`${BASE_URL}/management`);
-    await page.getByText("商品總數").waitFor();
+    await page.getByText("商品總數").first().waitFor();
 
     // visit counters: a visitor is counted, a crawler and a logged-in administrator are not
     const todayViews = async () => {
@@ -556,6 +573,19 @@ async function main() {
     const after = await todayViews();
     if (after !== before + 1) throw new Error(`visit counter went from ${before} to ${after}, expected +1`);
     log("visits are counted (crawlers and administrators are not)");
+    // translation progress: the "n 件未完成" link opens the product list filtered by that language
+    const progress = page.getByTestId("translation-progress");
+    if (await progress.count()) {
+      const todo = progress.locator("a").first();
+      if (await todo.count()) {
+        await todo.click();
+        await page.waitForURL(/\/management\/products\?translation=/);
+        await page.getByRole("combobox", { name: "翻譯狀態" }).filter({ hasText: "未完成" }).waitFor();
+        await page.goto(`${BASE_URL}/management`);
+        await progress.waitFor();
+      }
+      log("translation progress links to the filtered product list");
+    }
     await shot(page, "09-dashboard");
     log("dashboard ok");
   } catch (err) {
