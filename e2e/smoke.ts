@@ -822,6 +822,17 @@ async function main() {
     const after = await todayViews();
     if (after !== before + 1) throw new Error(`visit counter went from ${before} to ${after}, expected +1`);
     log("visits are counted (crawlers and administrators are not)");
+    // statistics period: 30 days by default, the switch reloads the numbers for 90 days
+    await page.goto(`${BASE_URL}/management`);
+    const period = page.getByTestId("stats-period").first();
+    await period.getByRole("link", { name: "90 天" }).click();
+    await page.waitForURL(/\/management\?days=90$/);
+    await page.locator("dl div").filter({ hasText: "最近 90 天" }).first().waitFor();
+    await page.getByTestId("stats-period").first().getByRole("link", { name: "30 天" }).click();
+    await page.waitForURL(/\/management$/);
+    await page.locator("dl div").filter({ hasText: "最近 30 天" }).first().waitFor();
+    log("dashboard statistics switch between periods");
+
     // translation progress: the "n 件未完成" link opens the product list filtered by that language
     const progress = page.getByTestId("translation-progress").first();
     if (await progress.count()) {
