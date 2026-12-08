@@ -16,7 +16,9 @@ import {
   ADMIN_LIMIT,
   INVITE_TTL_MS,
   inviteAdminSchema,
+  changePasswordSchema,
   setPasswordSchema,
+  type ChangePasswordInput,
   type InviteAdminInput,
   type SetPasswordInput,
 } from "@/lib/validation/admin";
@@ -73,7 +75,10 @@ export async function inviteAdmin(input: InviteAdminInput): Promise<ActionResult
   return ok({ id: row.id, inviteUrl: await inviteUrl(token) });
 }
 
-/** Owner-only: issues a fresh invitation link (for invited accounts, or to let an active user reset a password). */
+/**
+ * Owner-only: issues a fresh link to the set-password page. For an invited account it is the invitation again;
+ * for an active one it lets the person set a new password (the old one keeps working until they do).
+ */
 export async function regenerateInvite(id: string): Promise<ActionResult<{ inviteUrl: string }>> {
   const me = await requireOwner();
   const target = await db.query.admins.findFirst({ where: eq(admins.id, id) });
@@ -85,7 +90,11 @@ export async function regenerateInvite(id: string): Promise<ActionResult<{ invit
     .update(admins)
     .set({ inviteToken: token, inviteExpiresAt: new Date(Date.now() + INVITE_TTL_MS) })
     .where(eq(admins.id, id));
-  await recordHistory({ action: "admin.reinvite", actor: me, target: { type: "admin", id, label: target.email } });
+  await recordHistory({
+    action: target.status === "active" ? "admin.password_link" : "admin.reinvite",
+    actor: me,
+    target: { type: "admin", id, label: target.email },
+  });
   revalidatePath(PATH);
   return ok({ inviteUrl: await inviteUrl(token) });
 }
@@ -128,7 +137,7 @@ export async function deleteAdmin(id: string): Promise<ActionResult> {
   return ok(undefined);
 }
 
-/** Public (token-protected): sets the password and activates the account. */
+/** Public (token-protected): sets the password and activates the account, or resets the password of an active one. */
 export async function acceptInvite(input: SetPasswordInput): Promise<ActionResult> {
   const parsed = setPasswordSchema.safeParse(input);
   if (!parsed.success) {
@@ -148,13 +157,46 @@ export async function acceptInvite(input: SetPasswordInput): Promise<ActionResul
     .where(eq(admins.id, target.id));
   // The invited person is not logged in yet: the account itself is recorded as the one who did it.
   await recordHistory({
-    action: "admin.activate",
+    // A reset also clears the failed logins counted against the address (lib/auth/login-limit.ts).
+    action: target.status === "active" ? "admin.password_reset" : "admin.activate",
     actor: target,
     target: { type: "admin", id: target.id, label: target.email },
     method: "password",
     changes: target.status === "active" ? [] : [{ field: "status", before: target.status, after: "active" }],
   });
 
+  return ok(undefined);
+}
+
+/**
+ * The logged-in administrator changes their own password. The current one is asked for when the account has one;
+ * an account that has only used Google sets its first password here.
+ * Sessions that are already open elsewhere stay valid until they expire (JWT sessions, 8 hours).
+ */
+export async function changeOwnPassword(input: ChangePasswordInput): Promise<ActionResult> {
+  const me = await requireAdmin();
+  const parsed = changePasswordSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return fail(issue?.message ?? t.common.somethingWentWrong, issue?.path.join("."));
+  }
+
+  const account = await db.query.admins.findFirst({ where: eq(admins.id, me.id) });
+  if (!account || account.status !== "active") return fail(t.common.somethingWentWrong);
+  if (account.passwordHash) {
+    if (!(await bcrypt.compare(parsed.data.currentPassword, account.passwordHash))) return fail(t.account.wrongPassword, "currentPassword");
+    if (await bcrypt.compare(parsed.data.password, account.passwordHash)) return fail(t.account.samePassword, "password");
+  }
+
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  // A pending reset link would let someone else overwrite the password just chosen: it is withdrawn.
+  await db.update(admins).set({ passwordHash, inviteToken: null, inviteExpiresAt: null }).where(eq(admins.id, account.id));
+  await recordHistory({
+    action: "admin.password_change",
+    actor: me,
+    target: { type: "admin", id: account.id, label: account.email },
+    method: "password",
+  });
   return ok(undefined);
 }
 

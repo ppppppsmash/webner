@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, isNull, max, min, sql, count, type SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, max, min, sql, count, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { activityLogs } from "@/db/schema";
 import { requestInfo } from "@/lib/history-log";
@@ -42,13 +42,13 @@ export async function loginBlock(email: string): Promise<{ retryAfterMinutes: nu
   const windowStart = new Date(Date.now() - WINDOW_MS);
 
   // A successful login clears the count of that account, so a few typos spread over a day never add up.
+  // So does a password reset through the owner's link: whoever forgot the password has usually used up the attempts.
   const [success] = await db
     .select({ at: max(activityLogs.createdAt) })
     .from(activityLogs)
     .where(
       and(
-        eq(activityLogs.kind, "auth"),
-        eq(activityLogs.action, "login.success"),
+        inArray(activityLogs.action, ["login.success", "admin.password_reset"]),
         eq(activityLogs.actorEmail, email),
         gt(activityLogs.createdAt, windowStart),
       ),

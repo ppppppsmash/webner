@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { t } from "@/lib/i18n/admin";
 import { setPasswordSchema, type SetPasswordInput } from "@/lib/validation/admin";
 
-export function SetPasswordForm({ token, email }: { token: string; email: string }) {
+export function SetPasswordForm({ token, email, reset = false }: { token: string; email: string; reset?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const form = useForm<SetPasswordInput>({
@@ -28,7 +28,7 @@ export function SetPasswordForm({ token, email }: { token: string; email: string
         toast.error(result.error);
         return;
       }
-      toast.success(t.invite.done);
+      toast.success(reset ? t.invite.resetDone : t.invite.done);
       router.push("/management/login");
     });
   };
@@ -59,7 +59,7 @@ export function SetPasswordForm({ token, email }: { token: string; email: string
         </Field>
       </FieldGroup>
       <Button type="submit" disabled={pending} className="w-full">
-        {t.invite.submit}
+        {reset ? t.invite.resetSubmit : t.invite.submit}
       </Button>
     </form>
   );

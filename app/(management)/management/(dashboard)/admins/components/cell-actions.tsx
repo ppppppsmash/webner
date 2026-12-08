@@ -1,6 +1,6 @@
 "use client";
 
-import { BanIcon, CheckCircle2Icon, LinkIcon, MoreHorizontalIcon, TrashIcon } from "lucide-react";
+import { BanIcon, CheckCircle2Icon, KeyRoundIcon, LinkIcon, MoreHorizontalIcon, TrashIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -53,7 +53,7 @@ export function AdminCellActions({ data }: { data: AdminColumn }) {
 
   return (
     <>
-      <InviteLinkDialog url={inviteUrl} onClose={() => setInviteUrl(null)} />
+      <InviteLinkDialog url={inviteUrl} onClose={() => setInviteUrl(null)} reset={data.status === "active"} />
       <AlertModal
         open={open}
         onOpenChange={setOpen}
@@ -66,8 +66,8 @@ export function AdminCellActions({ data }: { data: AdminColumn }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem disabled={data.status === "disabled"} onClick={onRegenerate}>
-            <LinkIcon />
-            {t.admins.regenerate}
+            {data.status === "active" ? <KeyRoundIcon /> : <LinkIcon />}
+            {data.status === "active" ? t.admins.resetLink : t.admins.regenerate}
           </DropdownMenuItem>
           {data.status === "disabled" ? (
             <DropdownMenuItem disabled={locked} onClick={() => run(() => setAdminStatus(data.id, "active"), t.admins.updated)}>

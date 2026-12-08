@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { t } from "@/lib/i18n/admin";
 import { findAdminByInviteToken } from "@/lib/queries/admins";
@@ -16,7 +16,14 @@ async function InviteLoader({ params }: Pick<PageProps<"/management/invite/[toke
   if (!valid) {
     return <p className="text-sm text-destructive">{t.invite.invalidToken}</p>;
   }
-  return <SetPasswordForm token={token} email={admin!.email} />;
+  // An active account got the link from the owner to choose a new password.
+  const reset = admin!.status === "active";
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="text-sm text-muted-foreground">{reset ? t.invite.resetDescription : t.invite.description}</p>
+      <SetPasswordForm token={token} email={admin!.email} reset={reset} />
+    </div>
+  );
 }
 
 export default function InvitePage({ params }: PageProps<"/management/invite/[token]">) {
@@ -25,7 +32,6 @@ export default function InvitePage({ params }: PageProps<"/management/invite/[to
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle className="text-xl">{t.invite.title}</CardTitle>
-          <CardDescription>{t.invite.description}</CardDescription>
         </CardHeader>
         <CardContent>
           <Suspense fallback={<Skeleton className="h-40 w-full" />}>

@@ -14,8 +14,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { t } from "@/lib/i18n/admin";
 
-/** Shows a freshly generated invitation link with a copy button. */
-export function InviteLinkDialog({ url, onClose }: { url: string | null; onClose: () => void }) {
+/** Shows a freshly generated invitation link (or, with `reset`, a password reset link) with a copy button. */
+export function InviteLinkDialog({ url, onClose, reset = false }: { url: string | null; onClose: () => void; reset?: boolean }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -28,8 +28,8 @@ export function InviteLinkDialog({ url, onClose }: { url: string | null; onClose
     <Dialog open={Boolean(url)} onOpenChange={(open) => (!open ? onClose() : undefined)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t.admins.inviteLink}</DialogTitle>
-          <DialogDescription>{t.admins.inviteLinkHint}</DialogDescription>
+          <DialogTitle>{reset ? t.admins.resetLinkTitle : t.admins.inviteLink}</DialogTitle>
+          <DialogDescription>{reset ? t.admins.resetLinkHint : t.admins.inviteLinkHint}</DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-2">
           <Input readOnly value={url ?? ""} onFocus={(e) => e.currentTarget.select()} />

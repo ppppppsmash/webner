@@ -77,6 +77,7 @@ export function LoginForm({
         <Button type="submit" disabled={pending} className="w-full">
           {t.login.submit}
         </Button>
+        <p className="text-center text-xs text-muted-foreground">{t.login.forgot}</p>
       </form>
 
       {googleEnabled ? (

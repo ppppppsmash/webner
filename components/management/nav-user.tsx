@@ -1,6 +1,7 @@
 "use client";
 
-import { LogOutIcon, MoreVerticalIcon } from "lucide-react";
+import { KeyRoundIcon, LogOutIcon, MoreVerticalIcon } from "lucide-react";
+import { useState } from "react";
 import { logout } from "@/actions/auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -14,16 +15,20 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { t } from "@/lib/i18n/admin";
+import { ChangePasswordDialog } from "./change-password-dialog";
 
 export interface NavUserProps {
   name: string | null;
   email: string | null;
   image: string | null;
   role: "owner" | "admin";
+  /** Whether the account has a password (false: it has only used Google so far) */
+  hasPassword: boolean;
 }
 
-export function NavUser({ name, email, image, role }: NavUserProps) {
+export function NavUser({ name, email, image, role, hasPassword }: NavUserProps) {
   const { isMobile } = useSidebar();
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const initials = (name || email || "?").slice(0, 1).toUpperCase();
 
   const identity = (
@@ -42,6 +47,7 @@ export function NavUser({ name, email, image, role }: NavUserProps) {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
+        <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} hasPassword={hasPassword} />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -61,6 +67,10 @@ export function NavUser({ name, email, image, role }: NavUserProps) {
                 {role === "owner" ? t.admins.roleOwner : t.admins.roleAdmin}
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setPasswordOpen(true)}>
+                <KeyRoundIcon />
+                {hasPassword ? t.account.changePassword : t.account.setPassword}
+              </DropdownMenuItem>
               <form action={logout}>
                 <DropdownMenuItem render={<button type="submit" className="w-full" />}>
                   <LogOutIcon />
