@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLineIcon, ArrowUpToLineIcon, CopyIcon, CopyPlusIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
+import { ArrowDownToLineIcon, ArrowUpToLineIcon, CopyPlusIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -63,15 +63,6 @@ export function ProductCellActions({ data, onMoveTop, onMoveBottom }: ProductCel
           <MoreHorizontalIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            onClick={() => {
-              navigator.clipboard.writeText(data.id);
-              toast.success(t.common.copied);
-            }}
-          >
-            <CopyIcon />
-            {t.common.copyId}
-          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => router.push(`/management/products/${data.id}`)}>
             <PencilIcon />
             {t.common.edit}

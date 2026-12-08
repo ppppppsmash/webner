@@ -41,7 +41,6 @@ export const t = {
     no: "否",
     optional: "選填",
     required: "必填",
-    copyId: "複製 ID",
     copied: "已複製",
     somethingWentWrong: "發生錯誤，請稍後再試",
     unauthorized: "沒有權限",
