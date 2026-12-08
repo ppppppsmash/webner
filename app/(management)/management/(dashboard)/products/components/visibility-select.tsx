@@ -19,7 +19,7 @@ const DOT: Record<ProductVisibility, string> = {
 
 /** Coloured dot + label, shared by the list and the form. */
 export function VisibilityDot({ visibility }: { visibility: ProductVisibility }) {
-  return <span aria-hidden className={cn("size-2 shrink-0 rounded-full", DOT[visibility])} />;
+  return <span aria-hidden className={cn("size-2 shrink-0 self-center rounded-full", DOT[visibility])} />;
 }
 
 /** Inline status select for the product list (optimistic). */
