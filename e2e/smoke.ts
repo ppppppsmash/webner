@@ -566,6 +566,33 @@ async function main() {
     await page.getByTestId("presence-menu").getByText("線上 2 人").waitFor();
     if (await page.getByTestId("presence-notice").count()) throw new Error("presence warning shown on a screen nobody shares");
     log("presence: online list, shared-screen warning, editing state");
+
+    // save conflict: the owner saves the settings while the invitee still has the older version open (with an unsaved name)
+    const siteNameOf = (p: Page) => p.evaluate(() => (document.querySelector("#siteName") as HTMLInputElement | null)?.value ?? "");
+    await page.goto(`${BASE_URL}/management/settings`);
+    await page.waitForFunction(() => (document.querySelector("#siteName") as HTMLInputElement | null)?.value !== "");
+    const savedName = await siteNameOf(page);
+    await page.getByRole("button", { name: "儲存" }).click();
+    await page.getByText("設定已儲存").waitFor();
+    await gpage.getByRole("button", { name: "儲存" }).click();
+    const conflictDialog = gpage.getByTestId("save-conflict");
+    await conflictDialog.getByText(/於 .+ 更新了這筆資料/).waitFor();
+    // "reload" drops the unsaved name and shows what the owner saved
+    await conflictDialog.getByRole("button", { name: "重新載入" }).click();
+    await gpage.waitForFunction((expected) => (document.querySelector("#siteName") as HTMLInputElement | null)?.value === expected, savedName);
+    // "save anyway" goes through, and the next save is not questioned again
+    await page.getByText("設定已儲存").waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "儲存" }).click();
+    await page.getByText("設定已儲存").waitFor();
+    await gpage.getByRole("button", { name: "儲存" }).click();
+    await conflictDialog.getByRole("button", { name: "仍然儲存" }).click();
+    await gpage.getByText("設定已儲存").waitFor();
+    await gpage.getByText("設定已儲存").waitFor({ state: "hidden" });
+    await gpage.getByRole("button", { name: "儲存" }).click();
+    await gpage.getByText("設定已儲存").waitFor();
+    if (await conflictDialog.count()) throw new Error("a save right after one's own save must not be a conflict");
+    if ((await siteNameOf(gpage)) !== savedName) throw new Error("the unsaved name of the losing side must not be written");
+    log("save conflict: refused, reload shows the other save, save anyway overwrites");
     await guest.close();
 
     // owner: a reset link for the active invitee; the new password works, the previous one no longer does
