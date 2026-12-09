@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { DatePicker } from "@/components/management/date-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -110,22 +111,20 @@ export function HistoryFilters({ values, admins }: { values: HistoryFilterValues
           </SelectContent>
         </Select>
         <div className="flex items-center gap-1.5">
-          <Input
-            type="date"
+          <DatePicker
             value={values.from}
             max={values.to || undefined}
-            onChange={(e) => update({ from: e.target.value })}
+            onChange={(from) => update({ from })}
+            placeholder={t.history.dateFrom}
             aria-label={t.history.dateFrom}
-            className="w-auto"
           />
           <span className="text-muted-foreground">–</span>
-          <Input
-            type="date"
+          <DatePicker
             value={values.to}
             min={values.from || undefined}
-            onChange={(e) => update({ to: e.target.value })}
+            onChange={(to) => update({ to })}
+            placeholder={t.history.dateTo}
             aria-label={t.history.dateTo}
-            className="w-auto"
           />
         </div>
         {hasFilters ? (

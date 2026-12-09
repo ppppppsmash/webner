@@ -197,7 +197,6 @@ export const t = {
     publishAt: "預設上架時間",
     publishAtHint: "狀態為「公開」時，到了這個時間才會顯示在展示網站上。留空則立即顯示。最多可能延遲約 5 分鐘。",
     publishAtInvalid: "時間格式不正確",
-    publishAtClear: "清除",
     scheduled: (at: string) => `預約 ${at}`,
     translation: "翻譯",
     translationShort: { de: "DE", en: "EN", "zh-TW": "繁", "zh-CN": "簡" } as const,
@@ -433,6 +432,13 @@ export const t = {
     dropImageHint: "也可以把圖片從電腦直接拖曳到這裡",
     dropVideosHint: "也可以把影片檔從電腦直接拖曳到這裡",
     dropMediaHint: "也可以把圖片或影片從電腦直接拖曳到這個區域",
+  },
+  datePicker: {
+    placeholder: "選擇日期",
+    placeholderTime: "選擇日期與時間",
+    time: "時間",
+    clear: "清除",
+    done: "完成",
   },
   history: {
     title: "歷史紀錄",

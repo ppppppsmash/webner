@@ -16,6 +16,7 @@ import { type RelatedProductOption, RelatedProductsField } from "@/components/ma
 import { RichTextEditor } from "@/components/management/rich-text-editor";
 import { type TagOption, TagsField } from "@/components/management/tags-field";
 import { VideosField } from "@/components/management/videos-field";
+import { DatePicker } from "@/components/management/date-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
@@ -552,14 +553,15 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
 
                   <Field data-invalid={Boolean(errors.publishAt) || undefined}>
                     <FieldLabel htmlFor="publishAt">{t.products.publishAt}</FieldLabel>
-                    <div className="flex items-center gap-2">
-                      <Input id="publishAt" type="datetime-local" {...form.register("publishAt")} disabled={pending} className="w-auto" />
-                      {form.watch("publishAt") ? (
-                        <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => form.setValue("publishAt", "", { shouldDirty: true })}>
-                          {t.products.publishAtClear}
-                        </Button>
-                      ) : null}
-                    </div>
+                    <DatePicker
+                      id="publishAt"
+                      withTime
+                      value={form.watch("publishAt") ?? ""}
+                      onChange={(value) => form.setValue("publishAt", value, { shouldDirty: true, shouldValidate: true })}
+                      disabled={pending}
+                      aria-invalid={Boolean(errors.publishAt) || undefined}
+                      className="w-fit! min-w-56"
+                    />
                     <FieldDescription>{t.products.publishAtHint}</FieldDescription>
                     <FieldError errors={[errors.publishAt]} />
                   </Field>
