@@ -433,6 +433,16 @@ export const t = {
     dropVideosHint: "也可以把影片檔從電腦直接拖曳到這裡",
     dropMediaHint: "也可以把圖片或影片從電腦直接拖曳到這個區域",
   },
+  preview: {
+    title: "預覽",
+    open: "預覽",
+    openHint: "以展示網站的樣子查看已儲存的內容（草稿也可以看，只有登入的管理員看得到）",
+    draft: "這個商品是草稿，尚未公開。只有登入的管理員看得到這個頁面。",
+    hidden: "這個商品是隱藏狀態：不會出現在列表與搜尋中，知道網址的人可以瀏覽。",
+    scheduled: (time: string) => `這個商品預定於 ${time} 上架，在那之前只有登入的管理員看得到。`,
+    published: "這個商品已公開。這裡顯示的是目前已儲存的內容。",
+    backToEdit: "回到編輯畫面",
+  },
   datePicker: {
     placeholder: "選擇日期",
     placeholderTime: "選擇日期與時間",

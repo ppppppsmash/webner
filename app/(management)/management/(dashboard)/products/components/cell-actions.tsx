@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLineIcon, ArrowUpToLineIcon, CopyPlusIcon, ExternalLinkIcon, LinkIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
+import { ArrowDownToLineIcon, ArrowUpToLineIcon, CopyPlusIcon, ExternalLinkIcon, EyeIcon, LinkIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { t } from "@/lib/i18n/admin";
-import { publicProductUrl } from "@/lib/public-url";
+import { productPreviewPath, publicProductUrl } from "@/lib/public-url";
 import type { ProductColumn } from "./products-table";
 
 interface ProductCellActionsProps {
@@ -80,6 +80,10 @@ export function ProductCellActions({ data, onMoveTop, onMoveBottom }: ProductCel
           >
             <LinkIcon />
             {t.products.copyUrl}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => window.open(productPreviewPath(data.id), "_blank", "noopener")}>
+            <EyeIcon />
+            {t.preview.open}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => window.open(publicProductUrl(data.slug), "_blank", "noopener")}>
             <ExternalLinkIcon />

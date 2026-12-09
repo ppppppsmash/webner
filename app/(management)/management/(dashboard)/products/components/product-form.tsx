@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ExternalLinkIcon, LinkIcon, TrashIcon } from "lucide-react";
+import { ExternalLinkIcon, EyeIcon, LinkIcon, TrashIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Controller, type Control, type FieldErrors, useForm } from "react-hook-form";
@@ -28,7 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Category } from "@/db/schema";
 import { PRODUCT_BADGES, type ProductBadge } from "@/lib/product-badges";
 import type { ProductVisibility } from "@/lib/product-visibility";
-import { publicProductUrl } from "@/lib/public-url";
+import { productPreviewPath, publicProductUrl } from "@/lib/public-url";
 import { useUnsavedGuard } from "@/components/management/unsaved-guard";
 import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
 import { CONFLICT_FIELD } from "@/lib/save-conflict";
@@ -89,12 +89,15 @@ function SaveBar({
   control,
   pending,
   isEdit,
+  previewHref,
   sticky,
   onCancel,
 }: {
   control: Control<ProductFormInput>;
   pending: boolean;
   isEdit: boolean;
+  /** Saved products only: opens the preview on the public site in a new tab */
+  previewHref?: string;
   sticky?: boolean;
   onCancel: () => void;
 }) {
@@ -107,6 +110,19 @@ function SaveBar({
     >
       <p className="hidden text-muted-foreground md:block">{t.products.saveBarHint}</p>
       <div className="ml-auto flex items-center gap-3">
+        {previewHref ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            nativeButton={false}
+            title={t.preview.openHint}
+            render={<a href={previewHref} target="_blank" rel="noreferrer" data-testid="product-preview" />}
+          >
+            <EyeIcon />
+            {t.preview.open}
+          </Button>
+        ) : null}
         <Controller
           control={control}
           name="visibility"
@@ -255,6 +271,7 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
   const seoDescriptionValue = form.watch("seoDescription") ?? emptyLocalizedText();
   const slugValue = form.watch("slug") ?? "";
   const productUrl = publicProductUrl(initialData?.slug ?? slugValue);
+  const previewHref = initialData ? productPreviewPath(initialData.id) : undefined;
   const previewTitle = seoTitleValue[seoLocale] || nameValue[seoLocale] || pickText(nameValue, seoLocale);
   const previewDescription =
     seoDescriptionValue[seoLocale] || summaryValue[seoLocale] || pickText(summaryValue, seoLocale);
@@ -284,7 +301,7 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
         }}
       />
       <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-4">
-        <SaveBar control={form.control} pending={pending} isEdit={isEdit} sticky onCancel={onCancel} />
+        <SaveBar control={form.control} pending={pending} isEdit={isEdit} previewHref={previewHref} sticky onCancel={onCancel} />
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
           <TabsList variant="line" className="h-9 w-full justify-start gap-1 overflow-x-auto border-b">
@@ -676,7 +693,7 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
           </TabsContent>
         </Tabs>
 
-        <SaveBar control={form.control} pending={pending} isEdit={isEdit} onCancel={onCancel} />
+        <SaveBar control={form.control} pending={pending} isEdit={isEdit} previewHref={previewHref} onCancel={onCancel} />
       </form>
     </>
   );
