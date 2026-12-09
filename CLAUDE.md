@@ -29,6 +29,7 @@
 - 商品の並び順は商品一覧のドラッグ＆ドロップ（dnd-kit）で決める。`reorderProducts`（actions/products.ts）が `sort_order` を 0 から振り直す（`updated_at` を動かさないよう生 SQL）。新規商品は先頭に入る。商品フォームに排序の数字欄は無い。管理側・公開側とも `sort_order` 昇順 → `created_at` 降順
 - 並び替えはすべて dnd-kit のドラッグ＆ドロップ（数字入力・矢印ボタンは置かない）。一覧は `DragHandle`（components/management/drag-handle.tsx）＋ `useOptimistic` で放した時点で保存、フォーム内（画像・動画・相關商品）はフォームの値を入れ替えるだけ。分類は同じ階層内だけ動かせる（`reorderCategories`）。新規分類はその階層の末尾に入る
 - ファイルを選ぶ UI は `FileDropZone`（components/management/file-drop-zone.tsx）で包み、パソコンからのファイルのドラッグ＆ドロップも受ける（商品画像・動画・説明文エディタ・設定の画像・媒體庫）。`accept` で image / video を指定し、対象外の形式はトーストで拒否する
+- 管理画面の日付入力は `DatePicker`（components/management/date-picker.tsx）を使う。ボタンを押すと shadcn の `Calendar`（`react-day-picker`、表示は zh-TW）が Popover で開く。`<input type="date">` / `datetime-local` は置かない。値はネイティブの日付入力と同じ形の文字列（`YYYY-MM-DD`、`withTime` なら `YYYY-MM-DDTHH:mm`、空文字で未設定）なので、フォームや URL にそのまま入る。`min` / `max` で選べる範囲、清除は Popover 内のボタン。使っているのは歷史紀錄の期間の絞り込みと、商品フォームの預設上架時間（`withTime`）。e2e は `data-testid="date-picker"` の中の `button[data-day="<zh-TW の日付>"]` を押す
 - 管理用タグは `products.tags`（text[]、公開側には出さない）。候補は `listProductTags()`、入力 UI は `TagsField`
 - 商品フォームは 5 タブ＋上下の固定保存バー。項目を増やすときは `TAB_FIELDS`（product-form.tsx）にフィールド名を登録するとエラー時にそのタブへ切り替わる。`LocalizedField` は `max` で字数カウンタ、`locale`/`onLocaleChange` で言語タブを外から制御できる
 - Neon（ホスト型 DB）は git 管理外の `.env.neon` で切り替える。スキーマを変えたらローカルの `pnpm db:migrate` に加えて `pnpm db:migrate:neon` も流す。`pnpm dev:neon` で Neon に繋いだ dev サーバー。接続文字列やパスワードは出力・コミットしない
