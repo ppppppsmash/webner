@@ -330,6 +330,21 @@ async function main() {
     await page.getByRole("tab", { name: "網址與 SEO" }).click();
     const copySlug = await page.inputValue("#slug");
     if (copySlug !== `${productSlug}-copy`) throw new Error(`copy slug unexpected: ${copySlug}`);
+    // preview: the draft is shown to the logged-in administrator only, and not on the public address
+    const previewHref = await page.getByTestId("product-preview").first().getAttribute("href");
+    if (!previewHref || !/^\/de\/preview\/[0-9a-f-]{36}$/.test(previewHref)) throw new Error(`unexpected preview link: ${previewHref}`);
+    const previewPage = page;
+    await previewPage.goto(`${BASE_URL}${previewHref}`);
+    await previewPage.getByTestId("preview-banner").getByText("這個商品是草稿").waitFor();
+    await previewPage.getByRole("heading", { level: 1, name: `E2E Produkt ${stamp}` }).waitFor();
+    await shot(previewPage, "05c-product-preview");
+    const draftHtml = await (await page.request.get(`${BASE_URL}/de/products/${copySlug}`)).text();
+    if (draftHtml.includes(`E2E Produkt ${stamp}`)) throw new Error("a draft must not be reachable on its public address");
+    const loggedOut = await browser.newContext();
+    const anonymousHtml = await (await loggedOut.request.get(`${BASE_URL}${previewHref}`)).text();
+    await loggedOut.close();
+    if (anonymousHtml.includes(`E2E Produkt ${stamp}`)) throw new Error("the preview must not be shown without a login");
+    log("preview: a draft is shown on the public layout, to administrators only");
     await page.goto(`${BASE_URL}/management/products`);
     const copyRow = row.filter({ hasText: "草稿" });
     await copyRow.waitFor();
@@ -512,7 +527,12 @@ async function main() {
     // the form opens on the German tab
     if (!/<p>Erster Absatz<br[^>]*>zweite Zeile<\/p><p>Zweiter Absatz &lt;b&gt;<\/p>/.test(importedHtml)) throw new Error(`imported description is ${importedHtml}`);
     await page.getByRole("tab", { name: "分類與規格" }).click();
-    if ((await page.locator("#volume").inputValue()) !== "30ml") throw new Error("volume was not taken from the item name");
+    // react-hook-form fills the inputs after hydration, so poll for the value
+    await page
+      .waitForFunction(() => (document.querySelector("#volume") as HTMLInputElement | null)?.value === "30ml", null, { timeout: 10000 })
+      .catch(() => {
+        throw new Error("volume was not taken from the item name");
+      });
     if ((await page.locator("#itemName").inputValue()) !== itemA) throw new Error("item name was not saved");
     log("imported product: draft, item name, volume, new category, paragraphs");
 
