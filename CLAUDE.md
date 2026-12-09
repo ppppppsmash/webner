@@ -17,6 +17,7 @@
 - 管理画面の文言は `lib/i18n/admin.ts` に追加する（繁体字中国語）。画面を増やしたら `lib/management-nav.ts` にナビ項目（パンくずにも使われる）を足す
 - 公開サイトの文言は `lib/i18n/public/{de,en,zh-TW,zh-CN}.ts` に 4 言語同時に追加する（型 `PublicDictionary` が揃っていないと型エラーになる）
 - 商品の公開状態は `visibility`（draft / hidden / published、`lib/product-visibility.ts`）＋ `publishAt`（予約公開）。公開側の一覧は published かつ時刻到来分のみ、詳細ページは hidden も表示（noindex）。`is_published` は廃止済み
+- 商品のプレビューは `/{locale}/preview/<商品 ID>`（app/(site)/[locale]/preview/[id]）。公開サイトのレイアウトで、状態に関係なく（草稿・隱藏・予約前も）保存済みの内容を表示する。管理画面にログインしていなければ not found。キャッシュを通さず `getProductForPreview`（lib/queries/preview.ts）で読み、`await connection()` で毎回リクエスト時に描画する。noindex、閲覧数は数えない、上部に管理画面の言語（繁体字）で状態を説明する帯が出る。商品ページの本体は公開側と共通の `ProductDetail`（components/site/product-detail.tsx）なので、商品ページの見た目を変えるときはここを直す。入口は商品フォームの保存バーと商品一覧の行メニューの「預覽」（`productPreviewPath`、lib/public-url.ts）。未保存の入力中の内容は映らない。zh-TW は公開側で非表示なのでプレビューも他の言語になる
 - 商品の分類は `product_categories`（複数、順序あり。先頭が主要分類でパンくず・商品カードに使う）。`products.category_id` は廃止済み。入力 UI は `CategoriesField`（チェックボックスツリー）
 - 相關商品は `product_relations`（手動、最大 4、順序あり）。空なら同じ分類を 1 つでも共有する商品から自動。公開側は `getRelatedProducts` が両方を扱う
 - 公開側の商品クエリは `productsCacheLife()` で cacheLife を決める（予約中の商品があれば `minutes`、なければ `hours`）。1 つの `use cache` 関数内で cacheLife は 1 回だけ呼ぶ
