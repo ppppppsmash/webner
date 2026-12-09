@@ -234,10 +234,18 @@ async function main() {
     await page.getByRole("list", { name: "管理標籤" }).getByText(`e2e-tag-${stamp}`).waitFor();
     const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
     const pad = (n: number) => String(n).padStart(2, "0");
-    await page.fill(
-      "#publishAt",
-      `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T${pad(tomorrow.getHours())}:${pad(tomorrow.getMinutes())}`,
-    );
+    // date picker: calendar in a popover (next month when tomorrow is not on the page shown), then the time
+    await page.click("#publishAt");
+    const datePicker = page.getByTestId("date-picker");
+    const tomorrowCell = datePicker.locator(`button[data-day="${tomorrow.toLocaleDateString("zh-TW")}"]`);
+    await datePicker.locator("button[data-day]").first().waitFor();
+    if (!(await tomorrowCell.count())) await datePicker.locator(".rdp-button_next").click();
+    await tomorrowCell.click();
+    await datePicker.locator('input[type="time"]').fill(`${pad(tomorrow.getHours())}:${pad(tomorrow.getMinutes())}`);
+    await shot(page, "05b-date-picker");
+    await datePicker.getByRole("button", { name: "完成" }).click();
+    const expectedLabel = `${tomorrow.getFullYear()}/${pad(tomorrow.getMonth() + 1)}/${pad(tomorrow.getDate())} ${pad(tomorrow.getHours())}:${pad(tomorrow.getMinutes())}`;
+    await page.locator("#publishAt").getByText(expectedLabel).waitFor();
     await page.getByRole("button", { name: "儲存變更" }).first().click();
     await page.getByText("商品已更新").waitFor();
     // not-found renders inside the streamed shell (status stays 200), so check the body instead
@@ -245,7 +253,9 @@ async function main() {
     if (scheduledHtml.includes(`E2E Produkt ${stamp}`)) throw new Error("scheduled product is visible before its publish time");
     // let the first toast disappear so the next wait sees the new one
     await page.getByText("商品已更新").waitFor({ state: "hidden", timeout: 15000 });
-    await page.getByRole("button", { name: "清除" }).click();
+    await page.click("#publishAt");
+    await datePicker.getByRole("button", { name: "清除" }).click();
+    await page.locator("#publishAt").getByText("選擇日期與時間").waitFor();
     await page.getByRole("button", { name: "儲存變更" }).first().click();
     await page.getByText("商品已更新").waitFor();
     const liveHtml = await (await page.request.get(`${BASE_URL}/de/products/${productSlug}`)).text();
@@ -822,6 +832,12 @@ async function main() {
     await details.getByText("電子郵件").waitFor();
     await details.getByText("IP 位址").waitFor();
     await shot(page, "08b-history-operations");
+    // filter by date: today keeps the lines of this run, and the choice goes into the URL
+    await page.getByRole("button", { name: "開始日期" }).click();
+    const today = new Date();
+    await page.getByTestId("date-picker").locator(`button[data-day="${today.toLocaleDateString("zh-TW")}"]`).click();
+    await page.waitForURL(/from=\d{4}-\d{2}-\d{2}/);
+    await hrow("邀請管理員").filter({ hasText: inviteeEmail }).first().waitFor();
     // filter by type
     await page.getByRole("combobox", { name: "種類" }).click();
     await page.getByRole("option", { name: "管理員" }).click();
