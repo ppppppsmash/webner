@@ -1,10 +1,13 @@
 "use client";
 
-import { UsersIcon } from "lucide-react";
+import { RefreshCwIcon, UsersIcon } from "lucide-react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
+import PartySocket from "partysocket";
+import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,124 +17,286 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { t } from "@/lib/i18n/admin";
-import { isEditPath, PRESENCE, type PresenceBeat, type PresenceUser } from "@/lib/presence";
+import { focusOf } from "@/lib/live/fields";
+import {
+  LIVE_LIMITS,
+  LIVE_PARTY,
+  LIVE_ROOM,
+  LIVE_UNAUTHORIZED,
+  type ClientMessage,
+  type LiveChange,
+  type LiveFocus,
+  type LivePeer,
+  type LiveTab,
+  type LiveUser,
+  type ServerMessage,
+} from "@/lib/live/protocol";
+import { isEditPath, listPathOf, PRESENCE_ENTITY_PATH, screenLabel, type PresenceUser } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
-const PresenceContext = createContext<PresenceUser[]>([]);
+type LiveState = {
+  /** Every other browser tab in the room (the other tabs of this administrator included) */
+  peers: LivePeer[];
+  /** This administrator; null until the relay answered */
+  me: string | null;
+  /** Names of the products / categories whose edit screens are open somewhere */
+  names: Record<string, string>;
+  /** The last "somebody just saved / deleted this" and the screen it was about */
+  change: { path: string; kind: LiveChange["kind"]; by: LiveUser } | null;
+};
 
-/** The other administrators who have the management panel open (empty until the first heartbeat answers). */
-export const usePresence = () => useContext(PresenceContext);
+const EMPTY: LiveState = { peers: [], me: null, names: {}, change: null };
+const LiveContext = createContext<{ state: LiveState; dismissChange: () => void }>({ state: EMPTY, dismissChange: () => {} });
 
-// Whether the form on the current screen has unsaved changes. Kept outside React: forms set it,
-// the heartbeat reads it, and nothing needs to re-render when it changes.
+/** The tabs of the other administrators, as the relay reports them (for the cursor and field overlay). */
+export function useLivePeers(): LivePeer[] {
+  const { peers, me } = useContext(LiveContext).state;
+  return useMemo(() => peers.filter((peer) => peer.user.id !== me), [peers, me]);
+}
+
+/** The other administrators who have the management panel open (empty until the relay answered). */
+export function usePresence(): PresenceUser[] {
+  const peers = useLivePeers();
+  const { names } = useContext(LiveContext).state;
+  return useMemo(() => {
+    const users = new Map<string, PresenceUser>();
+    for (const peer of peers) {
+      const user = users.get(peer.user.id) ?? { ...peer.user, away: true, tabs: [] };
+      user.tabs.push({
+        path: peer.path,
+        label: screenLabel(peer.path, names[peer.path]),
+        editing: peer.editing && !peer.away,
+        away: peer.away,
+        focus: peer.away ? null : peer.focus,
+      });
+      if (!peer.away) user.away = false;
+      users.set(peer.user.id, user);
+    }
+    return [...users.values()]
+      .map((u) => ({ ...u, tabs: u.tabs.sort((a, b) => Number(a.away) - Number(b.away)) }))
+      .sort((a, b) => Number(a.away) - Number(b.away) || (a.name || a.email).localeCompare(b.name || b.email));
+  }, [peers, names]);
+}
+
+// What this tab tells the others, kept outside React: forms and DOM events set it, the socket reads it,
+// and nothing needs to re-render when it changes.
 let editingNow = false;
-let onEditingChange: (() => void) | null = null;
+let focusNow: LiveFocus | null = null;
+let onTabChange: (() => void) | null = null;
+let sendNow: ((message: ClientMessage) => void) | null = null;
+const listeners = new Set<(message: ServerMessage) => void>();
 
 /** Called by a form with its "has unsaved changes" flag, so the others see "editing". */
 export function usePresenceEditing(dirty: boolean) {
   useEffect(() => {
     if (editingNow !== dirty) {
       editingNow = dirty;
-      onEditingChange?.();
+      onTabChange?.();
     }
     return () => {
       if (editingNow) {
         editingNow = false;
-        onEditingChange?.();
+        onTabChange?.();
       }
     };
   }, [dirty]);
 }
 
-function tabId(): string {
-  const KEY = "webner_presence_tab";
+/**
+ * Tells the others that these screens (pathnames of edit screens) were just saved or deleted, so a form that still
+ * shows the older version can say so at once. Call it after the server action succeeded. Does nothing while offline:
+ * the save conflict check on the server is what actually protects the data.
+ */
+export function announceChange(kind: LiveChange["kind"], paths: string[]) {
+  if (paths.length) sendNow?.({ t: "change", kind, paths: paths.slice(0, LIVE_LIMITS.paths) });
+}
+
+/** For the overlay: raw messages of the relay (pointer positions do not go through React state). */
+export function onLiveMessage(listener: (message: ServerMessage) => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** For the overlay: this tab's pointer. Dropped while the relay is not connected. */
+export const sendLive = (message: ClientMessage) => sendNow?.(message);
+
+type Pass = { host: string | null; token?: string; userId?: string };
+
+async function fetchPass(): Promise<Pass | null> {
   try {
-    const stored = sessionStorage.getItem(KEY);
-    if (stored) return stored;
-    const created = crypto.randomUUID();
-    sessionStorage.setItem(KEY, created);
-    return created;
+    const res = await fetch("/api/presence/token", { cache: "no-store" });
+    return res.ok ? ((await res.json()) as Pass) : null;
   } catch {
-    return crypto.randomUUID();
+    return null;
   }
 }
 
 /**
- * Reports this tab to /api/presence every PRESENCE.intervalMs while it is visible (and at once on navigation or
- * when a form becomes dirty), and provides what comes back. A background tab says "away" once and then stays silent.
+ * Keeps one WebSocket to the realtime relay (party/live.ts) while the management panel is open and provides what
+ * comes through it: who is where, and "this screen was just saved". The relay only takes part if LIVE_HOST and
+ * LIVE_SECRET are set; without it the panel simply shows nobody else.
  */
 export function PresenceProvider({ children }: { children: React.ReactNode }) {
-  const [others, setOthers] = useState<PresenceUser[]>([]);
+  const [state, setState] = useState<LiveState>(EMPTY);
   // Set by <CurrentPath> (the pathname is URL data: it has to be read inside a Suspense boundary).
   const path = useRef("");
-  const id = useRef<string | null>(null);
-
-  const beat = useCallback(async () => {
-    if (!path.current) return;
-    id.current ??= tabId();
-    const body: PresenceBeat = { tabId: id.current, path: path.current, editing: editingNow, away: document.hidden };
-    try {
-      const res = await fetch("/api/presence", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-        keepalive: true,
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as { others?: PresenceUser[] };
-      setOthers(data.others ?? []);
-    } catch {
-      // Offline or a deploy in progress: the next heartbeat tries again.
-    }
-  }, []);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | null = null;
-    const start = () => {
-      timer ??= setInterval(() => void beat(), PRESENCE.intervalMs);
+    let closed = false;
+    let ready = false;
+    let refused = 0;
+    let socket: PartySocket | null = null;
+
+    const tab = (): LiveTab => ({ path: path.current || "/management", editing: editingNow, away: document.hidden, focus: focusNow });
+    const send = (message: ClientMessage) => {
+      if (ready && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
     };
-    const stop = () => {
-      if (timer) clearInterval(timer);
-      timer = null;
-    };
-    const onVisibility = () => {
-      void beat();
-      if (document.hidden) stop();
-      else start();
-    };
-    const onLeave = () => {
-      if (!id.current) return;
-      const body: PresenceBeat = { tabId: id.current, path: path.current, editing: false, away: true, leave: true };
-      navigator.sendBeacon("/api/presence", new Blob([JSON.stringify(body)], { type: "application/json" }));
+    const sendTab = () => send({ t: "tab", ...tab() });
+
+    const onMessage = (event: MessageEvent) => {
+      let message: ServerMessage;
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      switch (message.t) {
+        case "welcome": {
+          const { peers } = message;
+          ready = true;
+          refused = 0;
+          setState((s) => ({ ...s, peers }));
+          // Anything that changed between the hello and its answer.
+          sendTab();
+          break;
+        }
+        case "join": {
+          const { peer } = message;
+          setState((s) => ({ ...s, peers: s.peers.filter((p) => p.id !== peer.id).concat(peer) }));
+          break;
+        }
+        case "tab": {
+          const { id, path: at, editing, away, focus } = message;
+          setState((s) => ({ ...s, peers: s.peers.map((p) => (p.id === id ? { ...p, path: at, editing, away, focus } : p)) }));
+          break;
+        }
+        case "leave": {
+          const { id } = message;
+          setState((s) => ({ ...s, peers: s.peers.filter((p) => p.id !== id) }));
+          break;
+        }
+        case "change": {
+          const { by, kind, paths } = message;
+          const here = path.current;
+          if (paths.includes(here)) setState((s) => ({ ...s, change: { path: here, kind, by } }));
+          break;
+        }
+      }
+      listeners.forEach((listener) => listener(message));
     };
 
-    onEditingChange = () => void beat();
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", onLeave);
-    if (!document.hidden) start();
+    const connect = async () => {
+      const pass = await fetchPass();
+      if (closed || !pass?.host || !pass.token) return;
+      let token: string | null = pass.token;
+      setState((s) => ({ ...s, me: pass.userId ?? null }));
+
+      socket = new PartySocket({ host: pass.host, party: LIVE_PARTY, room: LIVE_ROOM });
+      socket.addEventListener("open", async () => {
+        ready = false;
+        // The first pass is still fresh; a reconnection needs a new one.
+        const fresh: string | null = token ?? (await fetchPass())?.token ?? null;
+        token = null;
+        if (closed) return;
+        // Logged out in the meantime: stop trying.
+        if (!fresh) return socket?.close();
+        if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: "hello", token: fresh, tab: tab() } satisfies ClientMessage));
+      });
+      socket.addEventListener("message", onMessage);
+      socket.addEventListener("close", (event) => {
+        ready = false;
+        setState((s) => ({ ...s, peers: [] }));
+        listeners.forEach((listener) => listener({ t: "welcome", self: "", peers: [] }));
+        // The relay does not accept our passes (different LIVE_SECRET): no point in knocking forever.
+        if (event.code === LIVE_UNAUTHORIZED && ++refused >= 3) socket?.close();
+      });
+    };
+    void connect();
+
+    const onFocus = (event: FocusEvent) => {
+      const next = event.type === "focusout" ? null : focusOf(event.target);
+      if (next?.label === focusNow?.label && next?.nth === focusNow?.nth) return;
+      focusNow = next;
+      sendTab();
+    };
+    // Moving from one field to the next is a focusout followed by a focusin: only a focus that went nowhere counts.
+    const onFocusOut = (event: FocusEvent) => {
+      if (!event.relatedTarget) onFocus(event);
+    };
+
+    onTabChange = sendTab;
+    sendNow = send;
+    document.addEventListener("visibilitychange", sendTab);
+    document.addEventListener("focusin", onFocus);
+    document.addEventListener("focusout", onFocusOut);
     return () => {
-      stop();
-      onEditingChange = null;
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pagehide", onLeave);
+      closed = true;
+      onTabChange = null;
+      sendNow = null;
+      focusNow = null;
+      document.removeEventListener("visibilitychange", sendTab);
+      document.removeEventListener("focusin", onFocus);
+      document.removeEventListener("focusout", onFocusOut);
+      socket?.close();
     };
-  }, [beat]);
+  }, []);
 
-  const onPath = useCallback(
-    (pathname: string) => {
-      path.current = pathname;
-      void beat();
-    },
-    [beat],
-  );
+  // Names for the product / category edit screens the others have open.
+  const { peers, names } = state;
+  useEffect(() => {
+    const unknown = [...new Set(peers.map((p) => p.path))].filter((p) => PRESENCE_ENTITY_PATH.test(p) && !(p in names));
+    if (!unknown.length) return;
+    let cancelled = false;
+    void (async () => {
+      let found: Record<string, string> = {};
+      try {
+        const res = await fetch("/api/presence/labels", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ paths: unknown }),
+        });
+        if (res.ok) found = ((await res.json()) as { names?: Record<string, string> }).names ?? {};
+      } catch {
+        // Offline: the screen is listed without the name.
+      }
+      if (cancelled) return;
+      // Paths without a name (deleted in the meantime) are remembered as "", so they are not asked for again.
+      setState((s) => ({ ...s, names: { ...s.names, ...Object.fromEntries(unknown.map((p) => [p, found[p] ?? ""])) } }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [peers, names]);
+
+  const onPath = useCallback((pathname: string) => {
+    path.current = pathname;
+    // The focus belonged to the previous screen.
+    focusNow = null;
+    onTabChange?.();
+    setState((s) => (s.change && s.change.path !== pathname ? { ...s, change: null } : s));
+  }, []);
+  const dismissChange = useCallback(() => setState((s) => ({ ...s, change: null })), []);
+  const value = useMemo(() => ({ state, dismissChange }), [state, dismissChange]);
 
   return (
-    <PresenceContext.Provider value={others}>
+    <LiveContext.Provider value={value}>
       <Suspense fallback={null}>
         <CurrentPath onPath={onPath} />
       </Suspense>
       {children}
-    </PresenceContext.Provider>
+    </LiveContext.Provider>
   );
 }
 
@@ -206,6 +371,7 @@ export function PresenceMenu() {
                             {t.presence.editing}
                           </Badge>
                         ) : null}
+                        {tab.focus ? <span className="text-muted-foreground">{t.presence.focusField(tab.focus.label)}</span> : null}
                       </li>
                     ))}
                   </ul>
@@ -236,28 +402,63 @@ export function PresenceNotice() {
 function Notice() {
   const pathname = usePathname();
   const others = usePresence();
-  if (!isEditPath(pathname) || pathname.endsWith("/new")) return null;
+  const { state, dismissChange } = useContext(LiveContext);
+  const change = state.change?.path === pathname ? state.change : null;
+  const shared = isEditPath(pathname) && !pathname.endsWith("/new");
 
-  const here = others.filter((user) => user.tabs.some((tab) => tab.path === pathname && !tab.away));
-  if (!here.length) return null;
+  const here = shared ? others.filter((user) => user.tabs.some((tab) => tab.path === pathname && !tab.away)) : [];
   const editing = here.filter((user) => user.tabs.some((tab) => tab.path === pathname && tab.editing));
   const names = (users: PresenceUser[]) => users.map(displayName).join(t.presence.separator);
+  if (!change && !here.length) return null;
 
   return (
-    <div
-      role="status"
-      data-testid="presence-notice"
-      className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
-    >
-      <span className="flex shrink-0 -space-x-1.5">
-        {here.slice(0, 3).map((user) => (
-          <UserAvatar key={user.id} user={user} />
-        ))}
-      </span>
-      <p>
-        <span className="font-medium">{editing.length ? t.presence.samePageEditing(names(editing)) : t.presence.samePage(names(here))}</span>{" "}
-        {t.presence.overwriteWarning}
-      </p>
+    <div className="space-y-3">
+      {change ? (
+        <div
+          role="alert"
+          data-testid="live-change"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-3 text-sm text-sky-900 dark:text-sky-200"
+        >
+          <RefreshCwIcon className="size-4 shrink-0" aria-hidden />
+          <p className="min-w-0 flex-1 basis-60">
+            <span className="font-medium">
+              {change.kind === "deleted" ? t.presence.changeDeleted(change.by.name || change.by.email) : t.presence.changeSaved(change.by.name || change.by.email)}
+            </span>{" "}
+            {change.kind === "deleted" ? null : t.presence.changeHint}
+          </p>
+          <div className="flex shrink-0 gap-2">
+            {change.kind === "deleted" ? (
+              <Button size="sm" variant="outline" nativeButton={false} render={<Link href={listPathOf(pathname)} />}>
+                {t.presence.backToList}
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+                {t.presence.reload}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={dismissChange}>
+              {t.presence.dismiss}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {here.length ? (
+        <div
+          role="status"
+          data-testid="presence-notice"
+          className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
+        >
+          <span className="flex shrink-0 -space-x-1.5">
+            {here.slice(0, 3).map((user) => (
+              <UserAvatar key={user.id} user={user} />
+            ))}
+          </span>
+          <p>
+            <span className="font-medium">{editing.length ? t.presence.samePageEditing(names(editing)) : t.presence.samePage(names(here))}</span>{" "}
+            {t.presence.overwriteWarning}
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }

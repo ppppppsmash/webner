@@ -1,5 +1,6 @@
 "use client";
 
+import { announceChange } from "@/components/management/presence";
 import { ArrowDownToLineIcon, ArrowUpToLineIcon, CopyPlusIcon, ExternalLinkIcon, EyeIcon, LinkIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -37,6 +38,7 @@ export function ProductCellActions({ data, onMoveTop, onMoveBottom }: ProductCel
         toast.error(result.error);
         return;
       }
+      announceChange("deleted", [`/management/products/${data.id}`]);
       toast.success(t.products.deleted);
       setOpen(false);
       router.refresh();

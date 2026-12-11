@@ -597,6 +597,13 @@ export const t = {
     samePageEditing: (names: string) => `${names} 正在編輯這個畫面。`,
     overwriteWarning: "對方先儲存時，您儲存時會出現提醒，可以選擇重新載入或覆蓋。儲存前請先互相確認。",
     separator: "、",
+    focusField: (label: string) => `正在輸入：${label}`,
+    changeSaved: (name: string) => `${name} 剛剛儲存了這個畫面的內容。`,
+    changeHint: "您看到的可能不是最新的版本，請重新載入後再編輯。",
+    changeDeleted: (name: string) => `${name} 剛剛刪除了這筆資料。`,
+    reload: "重新載入",
+    backToList: "回到列表",
+    dismiss: "關閉",
   },
   productImport: {
     title: "匯入商品",

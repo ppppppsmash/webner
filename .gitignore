@@ -50,3 +50,7 @@ e2e/output/
 
 # one-off script manifests
 scripts/output/
+
+# wrangler (party/live.ts)
+.dev.vars*
+.wrangler/

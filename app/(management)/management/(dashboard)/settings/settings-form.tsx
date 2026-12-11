@@ -16,7 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUnsavedGuard } from "@/components/management/unsaved-guard";
 import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
 import { CONFLICT_FIELD } from "@/lib/save-conflict";
-import { usePresenceEditing } from "@/components/management/presence";
+import { announceChange, usePresenceEditing } from "@/components/management/presence";
 import { t } from "@/lib/i18n/admin";
 import { DEFAULT_SITE_THEME } from "@/lib/site-themes";
 import { NameColorField } from "./name-color-field";
@@ -57,6 +57,7 @@ export function SettingsForm({ initialData, updatedAt }: { initialData: SiteSett
         else toast.error(result.error);
         return;
       }
+      announceChange("saved", ["/management/settings"]);
       setLoadedAt(result.data.updatedAt);
       // Saved: the form is clean again (no "unsaved changes" question, no "editing" for the others).
       form.reset(values);

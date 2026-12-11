@@ -18,7 +18,7 @@ import type { Category } from "@/db/schema";
 import { useUnsavedGuard } from "@/components/management/unsaved-guard";
 import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
 import { CONFLICT_FIELD } from "@/lib/save-conflict";
-import { usePresenceEditing } from "@/components/management/presence";
+import { announceChange, usePresenceEditing } from "@/components/management/presence";
 import { t } from "@/lib/i18n/admin";
 import { emptyLocalizedText, pickText } from "@/lib/i18n/locales";
 import { categoryFormSchema, type CategoryFormInput } from "@/lib/validation/category";
@@ -72,6 +72,7 @@ export function CategoryForm({ initialData, parents }: CategoryFormProps) {
         toast.error(result.error);
         return;
       }
+      if (initialData) announceChange("saved", [`/management/categories/${initialData.id}`]);
       toast.success(isEdit ? t.categories.updated : t.categories.created);
       router.push("/management/categories");
       router.refresh();
@@ -88,6 +89,7 @@ export function CategoryForm({ initialData, parents }: CategoryFormProps) {
         toast.error(result.error);
         return;
       }
+      announceChange("deleted", [`/management/categories/${initialData.id}`]);
       toast.success(t.categories.deleted);
       router.push("/management/categories");
       router.refresh();

@@ -1,5 +1,6 @@
 "use client";
 
+import { announceChange } from "@/components/management/presence";
 import { ChevronDownIcon, FolderPlusIcon, TrashIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -32,13 +33,15 @@ export function BulkActions({ ids, categories, onDone, onClear }: BulkActionsPro
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(null);
 
-  const run = (action: () => Promise<ActionResult<{ count: number }>>, message: (n: number) => string) => {
+  const run = (action: () => Promise<ActionResult<{ count: number }>>, message: (n: number) => string, kind: "saved" | "deleted" = "saved") => {
     startTransition(async () => {
       const result = await action();
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
+      // Anybody who has one of these products open learns that it changed.
+      if (result.data.count) announceChange(kind, ids.map((id) => `/management/products/${id}`));
       if (result.data.count) toast.success(message(result.data.count));
       else toast.info(t.products.bulkNoChange);
       setConfirmDelete(false);
@@ -92,7 +95,7 @@ export function BulkActions({ ids, categories, onDone, onClear }: BulkActionsPro
       <AlertModal
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        onConfirm={() => run(() => deleteProducts(ids), t.products.bulkDeleted)}
+        onConfirm={() => run(() => deleteProducts(ids), t.products.bulkDeleted, "deleted")}
         loading={pending}
         title={t.products.bulkDeleteTitle(ids.length)}
         description={t.products.bulkDeleteDescription}

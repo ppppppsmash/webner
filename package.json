@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit && tsc -p party",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:neon": "node --env-file=.env.neon node_modules/drizzle-kit/bin.cjs migrate",
@@ -21,7 +21,9 @@
     "seed:sample": "tsx --env-file=.env scripts/seed-sample-products.ts",
     "media:recompress": "tsx --env-file=.env scripts/recompress-media.ts",
     "media:recompress:neon": "STORAGE_DRIVER=s3 tsx --env-file=.env.neon scripts/recompress-media.ts",
-    "e2e:site": "tsx e2e/smoke-site.ts"
+    "e2e:site": "tsx e2e/smoke-site.ts",
+    "live:dev": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler dev",
+    "live:deploy": "wrangler deploy"
   },
   "dependencies": {
     "@auth/core": "0.41.3",
@@ -46,6 +48,7 @@
     "next": "16.4.6",
     "next-auth": "5.0.0-beta.32",
     "next-themes": "^0.4.6",
+    "partysocket": "^1.3.0",
     "postgres": "^4.1.1",
     "react": "19.3.0",
     "react-day-picker": "^10.0.2",
@@ -60,6 +63,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@tailwindcss/typography": "^0.5.20",
     "@types/node": "^20",
@@ -70,11 +74,13 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "partyserver": "^0.5.10",
     "playwright": "^1.65.0",
     "sharp": "0.35.5",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.173.1"
   },
   "packageManager": "pnpm@10.33.0"
 }

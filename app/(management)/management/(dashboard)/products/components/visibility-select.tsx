@@ -1,5 +1,6 @@
 "use client";
 
+import { announceChange } from "@/components/management/presence";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
@@ -36,6 +37,7 @@ export function VisibilitySelect({ id, visibility }: { id: string; visibility: P
         toast.error(result.error);
         return;
       }
+      announceChange("saved", [`/management/products/${id}`]);
       router.refresh();
     });
   };

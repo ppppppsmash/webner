@@ -1,5 +1,6 @@
 "use client";
 
+import { announceChange } from "@/components/management/presence";
 import { MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -29,6 +30,7 @@ export function CategoryCellActions({ data }: { data: CategoryColumn }) {
         toast.error(result.error);
         return;
       }
+      announceChange("deleted", [`/management/categories/${data.id}`]);
       toast.success(t.categories.deleted);
       setOpen(false);
       router.refresh();

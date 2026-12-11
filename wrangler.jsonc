@@ -1,0 +1,19 @@
+// Realtime relay of the management panel (party/live.ts): a Worker with one Durable Object room.
+// Local: pnpm live:dev (localhost:1999, reads LIVE_SECRET from .dev.vars) / Deploy: pnpm live:deploy
+// The secret is not in this file: `pnpm exec wrangler secret put LIVE_SECRET` (same value as LIVE_SECRET of the site).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "webner-live",
+  "main": "party/live.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "Live", "class_name": "Live" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Live"] }],
+  "vars": {
+    // Origins of the site that may connect, comma-separated. localhost is always allowed (see originAllowed).
+    "ALLOWED_ORIGINS": "https://webner.vercel.app"
+  },
+  "observability": { "enabled": true },
+  "dev": { "port": 1999 }
+}

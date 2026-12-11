@@ -32,7 +32,7 @@ import { productPreviewPath, publicProductUrl } from "@/lib/public-url";
 import { useUnsavedGuard } from "@/components/management/unsaved-guard";
 import { SaveConflictDialog } from "@/components/management/save-conflict-dialog";
 import { CONFLICT_FIELD } from "@/lib/save-conflict";
-import { usePresenceEditing } from "@/components/management/presence";
+import { announceChange, usePresenceEditing } from "@/components/management/presence";
 import { t } from "@/lib/i18n/admin";
 import { DEFAULT_LOCALE, emptyLocalizedText, type Locale, pickText } from "@/lib/i18n/locales";
 import { localePath } from "@/lib/i18n/paths";
@@ -228,6 +228,7 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
       }
       toast.success(isEdit ? t.products.updated : t.products.created);
       if (isEdit) {
+        announceChange("saved", [`/management/products/${result.data.id}`]);
         setLoadedAt(result.data.updatedAt);
         // Saved: the form is clean again (no "unsaved changes" question, no "editing" for the others).
         form.reset(values);
@@ -253,6 +254,7 @@ export function ProductForm({ initialData, categories, productOptions, tagOption
         toast.error(result.error);
         return;
       }
+      announceChange("deleted", [`/management/products/${initialData.id}`]);
       toast.success(t.products.deleted);
       router.push("/management/products");
       router.refresh();

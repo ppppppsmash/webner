@@ -1,5 +1,6 @@
 "use client";
 
+import { announceChange } from "@/components/management/presence";
 import { ArrowRightIcon, ChevronDownIcon, Undo2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -248,6 +249,7 @@ function RestoreButton({ row }: { row: OperationRow }) {
         setOpen(false);
         return;
       }
+      if (!result.data.recreated) announceChange("saved", [`/management/products/${result.data.id}`]);
       toast.success(result.data.recreated ? t.history.restoredAsDraft : t.history.restored);
       setOpen(false);
       if (result.data.recreated) router.push(`/management/products/${result.data.id}`);
