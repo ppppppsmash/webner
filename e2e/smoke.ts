@@ -1,6 +1,7 @@
 /**
  * Management smoke test (Playwright, headless Chromium).
- * Requires: dev server on BASE_URL (default http://localhost:3000) and a seeded owner
+ * Requires: dev server on BASE_URL (default http://localhost:3000), the realtime relay (`pnpm live:dev`,
+ * with LIVE_HOST=localhost:1999 and LIVE_SECRET in .env) and a seeded owner
  * (SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD from .env).
  *
  *   pnpm e2e
@@ -658,6 +659,8 @@ async function main() {
     await leaveDialog.waitFor({ state: "hidden" });
     if (!page.url().endsWith("/management/settings")) throw new Error("staying must keep the settings page");
     if ((await page.inputValue("#siteName")) !== "webner") throw new Error("staying must keep the unsaved value");
+    // the toast of an earlier save must be gone first, or it is taken for this one while the save is still running
+    await page.getByText("設定已儲存").first().waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "儲存" }).click();
     await page.getByText("設定已儲存").waitFor();
     log("settings saved");
@@ -690,10 +693,22 @@ async function main() {
       // the preview frame is repainted at once, before anything is saved
       await page.waitForFunction((expected) => document.querySelector("iframe")?.contentDocument?.documentElement?.dataset.theme === expected, id);
       await page.getByRole("button", { name: "使用這個配色" }).click();
+      await page.getByText("設定已儲存").first().waitFor({ state: "hidden" });
       await page.getByRole("button", { name: "儲存" }).click();
       await page.getByText("設定已儲存").last().waitFor();
-      const applied = await themeOnSite();
-      if (applied !== id) throw new Error(`public site theme is ${applied}, expected ${id}`);
+      // the toast of an earlier save may still be showing: give this save a moment to land
+      let applied = await themeOnSite();
+      for (let i = 0; i < 10 && applied !== id; i++) {
+        await page.waitForTimeout(500);
+        applied = await themeOnSite();
+      }
+      if (applied !== id) {
+        // saved but not shown (stale cache of the public site), or not saved at all?
+        const db = postgres(process.env.DATABASE_URL ?? "", { max: 1 });
+        const saved = JSON.stringify(await db`select value from site_settings`).match(/siteTheme[^a-z]+([a-z-]+)/)?.[1];
+        await db.end();
+        throw new Error(`public site theme is ${applied}, expected ${id} (saved in the database: ${saved})`);
+      }
       await page.waitForTimeout(4500); // let the toast go, so the next save is seen on its own
     }
     log("colour theme is applied to the public site");
@@ -755,15 +770,32 @@ async function main() {
     await page.getByTestId("presence-menu").click();
     await page.getByTestId("presence-user").filter({ hasText: "E2E Invitee" }).getByText("設定").waitFor();
     await page.keyboard.press("Escape");
-    // unsaved changes on the other side turn the warning into "is editing" (reported at once, seen on the next heartbeat)
+    // unsaved changes on the other side turn the warning into "is editing" (relayed at once by the Worker)
     await gpage.fill("#siteName", `presence ${stamp}`);
-    await notice.getByText("E2E Invitee 正在編輯這個畫面").waitFor({ timeout: 30_000 });
+    await notice.getByText("E2E Invitee 正在編輯這個畫面").waitFor({ timeout: 5_000 });
+    // the field the other one is typing in gets a frame with their name; on another tab the frame sits on the tab that hides it
+    const liveField = page.locator('[data-testid="live-field"][data-visible]');
+    await liveField.and(page.locator('[data-label="網站名稱"][data-on="field"]')).getByText("E2E Invitee").waitFor();
+    await page.getByRole("tab", { name: "外觀" }).click();
+    await liveField.and(page.locator('[data-on="tab"]')).waitFor();
+    await page.getByRole("tab", { name: "網站名稱與標誌" }).click();
+    await liveField.and(page.locator('[data-on="field"]')).waitFor();
+    // their pointer is drawn as a named cursor, and goes away when it leaves the content area
+    const liveCursor = page.locator('[data-testid="live-cursor"][data-visible]');
+    await gpage.mouse.move(700, 420);
+    await gpage.mouse.move(720, 440);
+    await liveCursor.getByText("E2E Invitee").waitFor();
     await shot(page, "08a-presence");
+    await gpage.mouse.move(40, 420);
+    await liveCursor.waitFor({ state: "detached" });
+    await page.getByTestId("presence-menu").click();
+    await page.getByTestId("presence-user").filter({ hasText: "E2E Invitee" }).getByText("正在輸入：網站名稱").waitFor();
+    await page.keyboard.press("Escape");
     // on another screen there is no warning
     await page.goto(`${BASE_URL}/management/media`);
     await page.getByTestId("presence-menu").getByText("線上 2 人").waitFor();
     if (await page.getByTestId("presence-notice").count()) throw new Error("presence warning shown on a screen nobody shares");
-    log("presence: online list, shared-screen warning, editing state");
+    log("presence: online list, shared-screen warning, editing state, field frame, cursor");
 
     // save conflict: the owner saves the settings while the invitee still has the older version open (with an unsaved name)
     const siteNameOf = (p: Page) => p.evaluate(() => (document.querySelector("#siteName") as HTMLInputElement | null)?.value ?? "");
@@ -772,6 +804,9 @@ async function main() {
     const savedName = await siteNameOf(page);
     await page.getByRole("button", { name: "儲存" }).click();
     await page.getByText("設定已儲存").waitFor();
+    // the invitee is told at once, before trying to save
+    await gpage.getByTestId("live-change").getByText("剛剛儲存了這個畫面的內容").waitFor();
+    if (await page.getByTestId("live-change").count()) throw new Error("the one who saved must not get the notice");
     await gpage.getByRole("button", { name: "儲存" }).click();
     const conflictDialog = gpage.getByTestId("save-conflict");
     await conflictDialog.getByText(/於 .+ 更新了這筆資料/).waitFor();
