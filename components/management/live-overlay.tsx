@@ -5,11 +5,12 @@ import { Suspense, useEffect, useMemo, useRef, useSyncExternalStore } from "reac
 import { createPortal } from "react-dom";
 import { findField, LIVE_AREA, visibleAnchor } from "@/lib/live/fields";
 import { liveColor, type LiveFocus, type LivePeer, type ServerMessage } from "@/lib/live/protocol";
+import { screenLabel } from "@/lib/presence";
 import { onLiveMessage, sendLive, useLivePeers } from "./presence";
 
-// The other administrators on the same screen, drawn on top of it: their pointer as a named cursor, and a
-// coloured frame around the form field they are in (or around the tab that hides that field). Nothing here
-// takes clicks. Pointer positions come straight from the relay's messages and never go through React state.
+// The other administrators, drawn on top of the screen: their pointer as a named cursor (faint, with the name of
+// their screen, while they are on another one), and for those on this screen a coloured frame around the form
+// field they are in (or around the tab that hides that field). Nothing here takes clicks. Pointer positions come straight from the relay's messages and never go through React state.
 
 /** Send at most one position per this many ms (the rest are interpolated). */
 const SEND_EVERY_MS = 50;
@@ -58,8 +59,12 @@ export function LiveOverlay() {
 function Overlay() {
   const pathname = usePathname();
   const peers = useLivePeers();
-  const here = useMemo(() => peers.filter((peer) => peer.path === pathname && !peer.away), [peers, pathname]);
-  const active = here.length > 0;
+  // Everybody with the panel in front of them; `elsewhere` marks those on another screen.
+  const shown = useMemo(
+    () => peers.filter((peer) => !peer.away).map((peer) => ({ peer, elsewhere: peer.path !== pathname })),
+    [peers, pathname],
+  );
+  const active = shown.length > 0;
   const capable = useSyncExternalStore(
     subscribeCapable,
     () => window.matchMedia(CAPABLE_QUERY).matches,
@@ -69,10 +74,10 @@ function Overlay() {
   const tracks = useRef(new Map<string, Track>());
   const cursorEls = useRef(new Map<string, HTMLDivElement>());
   const frameEls = useRef(new Map<string, HTMLDivElement>());
-  const hereRef = useRef(here);
+  const shownRef = useRef(shown);
   useEffect(() => {
-    hereRef.current = here;
-  }, [here]);
+    shownRef.current = shown;
+  }, [shown]);
 
   // Receiving: every tab's pointer, whether or not it is on this screen right now.
   useEffect(() => {
@@ -127,7 +132,7 @@ function Overlay() {
     });
   }, []);
 
-  // Sending: this tab's pointer, only while somebody is here to see it.
+  // Sending: this tab's pointer, only while somebody else has the panel in front of them.
   useEffect(() => {
     if (!active || !capable) return;
     let pointer: { x: number; y: number } | null = null;
@@ -212,7 +217,7 @@ function Overlay() {
       // The header stays on top of the screen while it scrolls: nothing is drawn over it.
       const ceiling = document.querySelector("[data-live-header]")?.getBoundingClientRect().bottom ?? 0;
 
-      for (const peer of hereRef.current) {
+      for (const { peer } of shownRef.current) {
         // --- cursor ---
         const track = tracks.current.get(peer.id);
         const cursor = cursorEls.current.get(peer.id);
@@ -268,11 +273,11 @@ function Overlay() {
 
   return createPortal(
     <div aria-hidden data-testid="live-overlay">
-      {here.map((peer) => {
+      {shown.map(({ peer, elsewhere }) => {
         const color = liveColor(peer.user.id);
         return (
           <div key={peer.id}>
-            {peer.focus ? (
+            {peer.focus && !elsewhere ? (
               <div
                 ref={(el) => {
                   if (el) frameEls.current.set(peer.id, el);
@@ -297,16 +302,18 @@ function Overlay() {
                 else cursorEls.current.delete(peer.id);
               }}
               data-testid="live-cursor"
-              className="pointer-events-none fixed top-0 left-0 z-40 hidden will-change-transform data-visible:block"
+              data-elsewhere={elsewhere || undefined}
+              className="pointer-events-none fixed top-0 left-0 z-40 hidden will-change-transform data-elsewhere:opacity-45 data-visible:block"
             >
               <svg width="16" height="18" viewBox="0 0 16 18" className="drop-shadow-sm" style={{ fill: color }}>
                 <path d="M1.5 1.5v13.2l3.6-3.4 2.6 5.4 2.3-1.1-2.6-5.3h5z" stroke="white" strokeWidth="1" strokeLinejoin="round" />
               </svg>
               <span
-                className="absolute top-4 left-3 max-w-40 truncate rounded-md px-1.5 text-[11px] leading-[18px] font-medium whitespace-nowrap text-white shadow-sm"
+                className="absolute top-4 left-3 max-w-64 truncate rounded-md px-1.5 text-[11px] leading-[18px] font-medium whitespace-nowrap text-white shadow-sm"
                 style={{ backgroundColor: color }}
               >
                 {nameOf(peer)}
+                {elsewhere ? <span className="ml-1 font-normal opacity-85">{screenLabel(peer.path)}</span> : null}
               </span>
             </div>
           </div>
