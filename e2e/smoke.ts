@@ -766,7 +766,7 @@ async function main() {
     await page.goto(`${BASE_URL}/management/settings`);
     const notice = page.getByTestId("presence-notice");
     await notice.getByText("E2E Invitee 也開著這個畫面").waitFor();
-    await page.getByTestId("presence-menu").getByText("線上 2 人").waitFor();
+    await page.getByTestId("presence-menu").getByText(/線上 [2-9] 人/).waitFor(); // more than 2 while somebody really has the local panel open
     await page.getByTestId("presence-menu").click();
     await page.getByTestId("presence-user").filter({ hasText: "E2E Invitee" }).getByText("設定").waitFor();
     await page.keyboard.press("Escape");
@@ -793,9 +793,15 @@ async function main() {
     await page.keyboard.press("Escape");
     // on another screen there is no warning
     await page.goto(`${BASE_URL}/management/media`);
-    await page.getByTestId("presence-menu").getByText("線上 2 人").waitFor();
+    await page.getByTestId("presence-menu").getByText(/線上 [2-9] 人/).waitFor(); // more than 2 while somebody really has the local panel open
     if (await page.getByTestId("presence-notice").count()) throw new Error("presence warning shown on a screen nobody shares");
-    log("presence: online list, shared-screen warning, editing state, field frame, cursor");
+    // somebody on another screen is still drawn, faint and with the name of that screen
+    await gpage.mouse.move(700, 420);
+    await gpage.mouse.move(730, 450);
+    const elsewhere = page.locator('[data-testid="live-cursor"][data-visible][data-elsewhere]');
+    await elsewhere.getByText("設定").waitFor();
+    await shot(page, "08b-presence-elsewhere");
+    log("presence: online list, shared-screen warning, editing state, field frame, cursor (also from another screen)");
 
     // save conflict: the owner saves the settings while the invitee still has the older version open (with an unsaved name)
     const siteNameOf = (p: Page) => p.evaluate(() => (document.querySelector("#siteName") as HTMLInputElement | null)?.value ?? "");
