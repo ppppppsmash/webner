@@ -31,7 +31,7 @@ const TABS: { key: TabKey; label: string }[] = [
 ];
 /** Which tab each setting lives on. Add new settings here so a validation error opens the right tab. */
 const TAB_FIELDS: Record<TabKey, Array<keyof SiteSettingsInput>> = {
-  name: ["siteName", "siteNameColor", "faviconUrl"],
+  name: ["siteName", "siteNameColor", "logoUrl", "faviconUrl"],
   look: ["siteTheme", "heroImageUrl"],
   shop: ["showShopLink", "shopUrl"],
 };
@@ -77,6 +77,7 @@ export function SettingsForm({ initialData, updatedAt }: { initialData: SiteSett
     if (target) setTab(target.key);
   };
   const siteName = useWatch({ control: form.control, name: "siteName" });
+  const logoUrl = useWatch({ control: form.control, name: "logoUrl" });
   const typedColour = useWatch({ control: form.control, name: "siteNameColor" }) ?? "";
   const logoColour = /^#[0-9a-fA-F]{6}$/.test(typedColour) ? typedColour : DEFAULT_SITE_NAME_COLOR;
 
@@ -111,12 +112,17 @@ export function SettingsForm({ initialData, updatedAt }: { initialData: SiteSett
               <FieldGroup>
                 <div className="rounded-md border bg-white px-5 py-4">
                   <p className="mb-2 text-xs text-neutral-500">{t.settings.logoPreview}</p>
-                  <span className="inline-flex flex-col leading-none">
-                    <span className="text-[1.9rem] font-extrabold tracking-[-0.03em] break-all" style={{ color: logoColour }}>
-                      {siteName || DEFAULT_SITE_NAME}
+                  {logoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- the uploaded file as it is, at the size the public site shows it
+                    <img src={logoUrl} alt={siteName || DEFAULT_SITE_NAME} data-testid="logo-preview" className="block h-13 w-auto max-w-72 object-contain object-left" />
+                  ) : (
+                    <span className="inline-flex flex-col leading-none">
+                      <span className="text-[1.9rem] font-extrabold tracking-[-0.03em] break-all" style={{ color: logoColour }}>
+                        {siteName || DEFAULT_SITE_NAME}
+                      </span>
+                      <span className="mt-0.5 text-[0.58rem] font-semibold tracking-[0.32em] text-neutral-500 uppercase">Germany</span>
                     </span>
-                    <span className="mt-0.5 text-[0.58rem] font-semibold tracking-[0.32em] text-neutral-500 uppercase">Germany</span>
-                  </span>
+                  )}
                 </div>
 
                 <Field data-invalid={Boolean(errors.siteName) || undefined}>
@@ -135,6 +141,18 @@ export function SettingsForm({ initialData, updatedAt }: { initialData: SiteSett
                       <NameColorField id="siteNameColor" value={field.value ?? DEFAULT_SITE_NAME_COLOR} onChange={field.onChange} onBlur={field.onBlur} disabled={pending} />
                       <FieldDescription>{t.settings.siteNameColorHint}</FieldDescription>
                       <FieldError errors={[errors.siteNameColor]} />
+                    </Field>
+                  )}
+                />
+
+                <Controller
+                  control={form.control}
+                  name="logoUrl"
+                  render={({ field }) => (
+                    <Field>
+                      <FieldLabel>{t.settings.logoImage}</FieldLabel>
+                      <SingleImageField value={field.value ?? ""} onChange={field.onChange} disabled={pending} variant="icon" uploadLabel={t.settings.uploadLogo} />
+                      <FieldDescription>{t.settings.logoImageHint}</FieldDescription>
                     </Field>
                   )}
                 />

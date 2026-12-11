@@ -217,6 +217,7 @@ export function settingsSnapshot(s: SiteSettings): Snapshot {
   return {
     siteName: s.siteName,
     siteNameColor: s.siteNameColor,
+    logoUrl: s.logoUrl,
     faviconUrl: s.faviconUrl,
     siteTheme: SITE_THEMES.find((theme) => theme.id === s.siteTheme)?.name ?? s.siteTheme,
     heroImageUrl: s.heroImageUrl,
