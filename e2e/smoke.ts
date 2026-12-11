@@ -651,6 +651,35 @@ async function main() {
       await page.getByRole("button", { name: "恢復預設" }).click();
       log("site name colour is applied to the logo");
     }
+    // logo picture: replaces the text logo on the public site; removing it brings the text back
+    {
+      const saveSettings = async () => {
+        await page.getByText("設定已儲存").first().waitFor({ state: "hidden" });
+        await page.getByRole("button", { name: "儲存" }).click();
+        await page.getByText("設定已儲存").waitFor();
+      };
+      const logoOnSite = async () => {
+        const visitor = await browser.newContext();
+        const site = await visitor.newPage();
+        await site.goto(`${BASE_URL}/de`);
+        const home = site.locator("header a").first();
+        const found = { picture: await home.getByTestId("site-logo").count(), text: (await home.innerText()).trim() };
+        await visitor.close();
+        return found;
+      };
+      const [logoChooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "上傳標誌圖片" }).click()]);
+      await logoChooser.setFiles({ name: `e2e-logo-${stamp}.png`, mimeType: "image/png", buffer: png });
+      await page.getByTestId("logo-preview").waitFor();
+      await saveSettings();
+      const withPicture = await logoOnSite();
+      if (withPicture.picture !== 1 || withPicture.text) throw new Error(`logo picture not shown on the public site (${JSON.stringify(withPicture)})`);
+      await page.getByRole("button", { name: "移除圖片" }).first().click();
+      await page.getByTestId("logo-preview").waitFor({ state: "detached" });
+      await saveSettings();
+      const withText = await logoOnSite();
+      if (withText.picture !== 0 || !withText.text) throw new Error(`text logo not back on the public site (${JSON.stringify(withText)})`);
+      log("logo picture replaces the text logo, and removing it brings the text back");
+    }
     await page.fill("#siteName", "webner");
     // unsaved changes: a link in the sidebar is held until the question is answered
     const leaveDialog = page.getByRole("alertdialog").filter({ hasText: "有尚未儲存的變更" });
