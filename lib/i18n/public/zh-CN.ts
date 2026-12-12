@@ -94,8 +94,6 @@ export const zhCN: PublicDictionary = {
     about: "webner 苇柏纳－来自德国的精油与天然护肤。",
     categories: "商品分类",
     links: "更多",
-    distributor: "台湾官方合作伙伴",
-    distributorBody: "久保雅司國際股份有限公司 · 台北",
     rights: "版权所有。",
   },
   notFound: {

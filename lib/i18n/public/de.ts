@@ -95,8 +95,6 @@ export const de: PublicDictionary = {
     about: "webner – ätherische Öle & Naturkosmetik aus Deutschland.",
     categories: "Kategorien",
     links: "Mehr",
-    distributor: "Offizieller Partner in Taiwan",
-    distributorBody: "久保雅司國際股份有限公司 · Taipei",
     rights: "Alle Rechte vorbehalten.",
   },
   notFound: {

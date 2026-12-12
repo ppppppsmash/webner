@@ -95,8 +95,6 @@ export const en: PublicDictionary = {
     about: "webner – essential oils & natural skincare from Germany.",
     categories: "Categories",
     links: "More",
-    distributor: "Official partner in Taiwan",
-    distributorBody: "久保雅司國際股份有限公司 · Taipei",
     rights: "All rights reserved.",
   },
   notFound: {

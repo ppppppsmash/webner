@@ -94,8 +94,6 @@ export const zhTW: PublicDictionary = {
     about: "webner 葦柏納－來自德國的精油與天然保養。",
     categories: "商品分類",
     links: "更多",
-    distributor: "台灣官方合作夥伴",
-    distributorBody: "久保雅司國際股份有限公司 · 台北",
     rights: "版權所有。",
   },
   notFound: {

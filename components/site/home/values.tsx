@@ -1,19 +1,19 @@
-import { DropletIcon, FlaskConicalIcon, LeafIcon, MapPinIcon } from "lucide-react";
+import { DropletIcon, FlaskConicalIcon, LeafIcon } from "lucide-react";
 import type { PublicDictionary } from "@/lib/i18n/public";
 
-const ICONS = [LeafIcon, FlaskConicalIcon, DropletIcon, MapPinIcon];
+const ICONS = [LeafIcon, FlaskConicalIcon, DropletIcon];
 
 /**
- * USP strip under the hero (naturrein · Made in Germany · Expertise · Partner in Taiwan).
+ * USP strip under the hero (naturrein · Made in Germany · Expertise).
  * Static on purpose: it is the first thing below the hero and should simply be there.
  */
 export function Values({ d, withTitle = false }: { d: PublicDictionary; withTitle?: boolean }) {
-  const items = [...d.values.items, { title: d.footer.distributor, body: d.footer.distributorBody }];
+  const items = d.values.items;
   return (
     <section className="border-b border-line">
       <div className="mx-auto max-w-6xl px-6 py-10 md:py-12">
         {withTitle ? <h2 className="section-title mb-10">{d.values.title}</h2> : null}
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
+        <ul className="grid gap-x-4 gap-y-8 sm:grid-cols-3">
           {items.map((item, i) => {
             const Icon = ICONS[i % ICONS.length];
             return (

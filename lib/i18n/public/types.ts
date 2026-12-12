@@ -73,8 +73,6 @@ export interface PublicDictionary {
     about: string;
     categories: string;
     links: string;
-    distributor: string;
-    distributorBody: string;
     rights: string;
   };
   notFound: {
