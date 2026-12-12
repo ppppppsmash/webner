@@ -12,7 +12,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Live"] }],
   "vars": {
     // Origins of the site that may connect, comma-separated. localhost is always allowed (see originAllowed).
-    "ALLOWED_ORIGINS": "https://webner.vercel.app"
+    "ALLOWED_ORIGINS": "https://www.webnerlab.com,https://webner.vercel.app"
   },
   "observability": { "enabled": true },
   "dev": { "port": 1999 }
