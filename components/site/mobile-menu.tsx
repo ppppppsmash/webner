@@ -87,7 +87,8 @@ export function MobileMenu({
         aria-modal="true"
         aria-label={openLabel}
         hidden={!open}
-        className={cn("fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper text-ink", !open && "hidden")}
+        // Opening and closing are animated in globals.css (`.mobile-menu`).
+        className={cn("mobile-menu fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper text-ink", !open && "hidden")}
       >
         <div className="flex h-14 items-center justify-end border-b border-line px-4">
           <button
@@ -101,8 +102,12 @@ export function MobileMenu({
           </button>
         </div>
         <nav className="flex flex-1 flex-col px-6 pt-2">
-          {items.map((item) => (
-            <div key={item.href} className="border-b border-line py-3">
+          {items.map((item, index) => (
+            <div
+              key={item.href}
+              className="mobile-menu-item border-b border-line py-3"
+              style={{ "--menu-delay": `${60 + index * 45}ms` } as React.CSSProperties}
+            >
               <Link
                 href={item.href}
                 target={item.external ? "_blank" : undefined}
@@ -126,7 +131,12 @@ export function MobileMenu({
             </div>
           ))}
         </nav>
-        <div className="px-6 py-8">{children}</div>
+        <div
+          className="mobile-menu-item px-6 py-8"
+          style={{ "--menu-delay": `${60 + items.length * 45}ms` } as React.CSSProperties}
+        >
+          {children}
+        </div>
       </div>
     </>
   );

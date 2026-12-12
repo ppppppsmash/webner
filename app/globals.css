@@ -231,6 +231,31 @@ html[lang^="zh-Hans"] .site {
   animation: rise 0.8s var(--ease-out-expo) both;
   animation-delay: var(--rise-delay, 0ms);
 }
+/* Phone menu: the panel fades and slides down from the header, then the entries rise in one after another.
+   `display` is part of the transition (allow-discrete) so closing fades out too; browsers without it just switch. */
+.site .mobile-menu {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 0.26s ease,
+    translate 0.4s var(--ease-out-expo),
+    display 0.26s allow-discrete;
+}
+.site .mobile-menu[hidden] {
+  display: none;
+  opacity: 0;
+  translate: 0 -12px;
+}
+@starting-style {
+  .site .mobile-menu:not([hidden]) {
+    opacity: 0;
+    translate: 0 -12px;
+  }
+}
+.site .mobile-menu:not([hidden]) .mobile-menu-item {
+  animation: rise 0.6s var(--ease-out-expo) both;
+  animation-delay: var(--menu-delay, 0ms);
+}
 /* Without JavaScript nothing flips data-reveal, so the content must not stay hidden. */
 @media (scripting: none) {
   [data-reveal] {
@@ -247,6 +272,9 @@ html[lang^="zh-Hans"] .site {
   }
   .site * {
     animation: none !important;
+  }
+  .site .mobile-menu {
+    transition: none;
   }
 }
 
