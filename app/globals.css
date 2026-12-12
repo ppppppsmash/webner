@@ -174,6 +174,12 @@
   color-scheme: light;
 }
 
+/* Simplified Chinese pages: SC fonts first (the TC ones lack the simplified-only characters). */
+html[lang^="zh-Hans"] .site {
+  --font-display: var(--font-lora), var(--font-noto-serif-sc), "Songti SC", "SimSun", Georgia, serif;
+  --font-body: var(--font-franklin), var(--font-noto-sans-sc), "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+}
+
 .site ::selection {
   background: var(--tint);
   color: var(--ink);

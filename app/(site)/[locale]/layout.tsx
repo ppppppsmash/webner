@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Libre_Franklin, Lora, Noto_Sans_TC, Noto_Serif_TC } from "next/font/google";
+import { Libre_Franklin, Lora, Noto_Sans_SC, Noto_Sans_TC, Noto_Serif_SC, Noto_Serif_TC } from "next/font/google";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SiteFooter } from "@/components/site/site-footer";
@@ -37,6 +37,21 @@ const notoSerifTC = Noto_Serif_TC({
   preload: false,
 });
 
+// Simplified Chinese needs its own fonts: the TC ones lack the simplified-only characters, which would
+// fall back to whatever the visitor's system has (mixed typefaces inside one sentence).
+const notoSansSC = Noto_Sans_SC({
+  variable: "--font-noto-sans-sc",
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  preload: false,
+});
+const notoSerifSC = Noto_Serif_SC({
+  variable: "--font-noto-serif-sc",
+  subsets: ["latin"],
+  weight: ["400", "600"],
+  preload: false,
+});
+
 export function generateStaticParams() {
   return PUBLIC_LOCALES.map((locale) => ({ locale }));
 }
@@ -66,7 +81,7 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
   return (
     <html
       lang={HTML_LANG[locale as Locale]}
-      className={`${lora.variable} ${franklin.variable} ${notoSansTC.variable} ${notoSerifTC.variable} h-full`}
+      className={`${lora.variable} ${franklin.variable} ${notoSansTC.variable} ${notoSerifTC.variable} ${notoSansSC.variable} ${notoSerifSC.variable} h-full`}
       data-theme={siteTheme}
     >
       <body className="site flex min-h-full flex-col">
