@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LocaleSwitcher } from "@/components/site/locale-switcher";
@@ -12,7 +12,7 @@ import { getCategoryTree, getPublicSettings } from "@/lib/queries/public";
 
 /**
  * Three-tier header in the style of German brand shops:
- * brand-coloured utility bar → logo / search / shop → light-blue navigation strip.
+ * brand-coloured utility bar → logo / search → light-blue navigation strip.
  */
 export async function SiteHeader({ locale }: { locale: Locale }) {
   const d = getDictionary(locale);
@@ -47,23 +47,13 @@ export async function SiteHeader({ locale }: { locale: Locale }) {
 
       {/* tiers 2 + 3 stay fixed at the top (80px on mobile, 128px with the nav strip) */}
       <header className="sticky top-0 z-50 border-b border-line bg-paper">
-        {/* tier 2: logo, search, shop */}
+        {/* tier 2: logo, search */}
         <div className="mx-auto flex h-20 max-w-6xl items-center gap-6 px-4 md:px-6">
           <Link href={localePath(locale)} aria-label={d.nav.home} className="shrink-0">
             <Wordmark name={settings.siteName} color={settings.siteNameColor} logoUrl={settings.logoUrl} priority />
           </Link>
           <SearchForm locale={locale} placeholder={d.products.searchPlaceholder} className="hidden flex-1 md:block md:max-w-md lg:mx-auto" />
           <div className="ml-auto flex items-center gap-3">
-            {shopUrl ? (
-              // The wrapper hides it on phones (the menu has the same link): `.btn-outline` sets its own
-              // display outside the utilities layer, so `hidden` on the button itself has no effect.
-              <span className="hidden md:block">
-                <a href={shopUrl} target="_blank" rel="noreferrer" data-track-shop="" className="btn-outline">
-                  {d.nav.shop}
-                  <ArrowUpRightIcon className="size-4" />
-                </a>
-              </span>
-            ) : null}
             <Suspense fallback={<span className="size-10 lg:hidden" />}>
               <MobileMenu items={mobileItems} openLabel={d.nav.menu} closeLabel={d.nav.close}>
                 <SearchForm locale={locale} placeholder={d.products.searchPlaceholder} className="mb-6" />

@@ -175,11 +175,18 @@ export async function getProductsByCategory(categoryId: string, childIds: string
   return rows.filter((p) => p.categories.some((c) => ids.has(c.categoryId)));
 }
 
+/**
+ * Every link to the shop is hidden on the public site for now (header menu, home banner, product page),
+ * whatever 設定 → 購買連結 says. Set to false to let the setting decide again.
+ */
+const HIDE_SHOP_LINKS = true;
+
 export async function getPublicSettings() {
   "use cache";
   cacheLife("hours");
   cacheTag(CACHE_TAGS.settings);
-  return getSiteSettings();
+  const settings = await getSiteSettings();
+  return HIDE_SHOP_LINKS ? { ...settings, showShopLink: false } : settings;
 }
 
 export type PublicProduct = Awaited<ReturnType<typeof getPublishedProducts>>[number];
