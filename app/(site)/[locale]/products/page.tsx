@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { pageMetadata } from "@/lib/seo";
 import { Suspense } from "react";
 import { CatalogLayout } from "@/components/site/catalog-layout";
 import { ProductGrid } from "@/components/site/product-grid";
@@ -12,7 +13,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/products
   const { locale } = await params;
   if (!isPublicLocale(locale)) return {};
   const d = getDictionary(locale);
-  return { title: d.products.title, description: d.products.lead };
+  return pageMetadata({ locale, path: "/products", title: d.products.title, description: d.products.lead });
 }
 
 export default async function ProductsPage({ params }: PageProps<"/[locale]/products">) {

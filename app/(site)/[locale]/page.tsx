@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CategoryIndex } from "@/components/site/home/category-index";
 import { FeaturedShowcase } from "@/components/site/home/featured-showcase";
@@ -6,9 +7,19 @@ import { LatestScroller } from "@/components/site/home/latest-scroller";
 import { ShopBanner } from "@/components/site/home/shop-banner";
 import { StoryBand } from "@/components/site/home/story-band";
 import { UspRow } from "@/components/site/home/usp-row";
-import { isPublicLocale } from "@/lib/i18n/locales";
+import { HTML_LANG, isPublicLocale } from "@/lib/i18n/locales";
 import { getDictionary } from "@/lib/i18n/public";
+import { imageSrc } from "@/lib/media-src";
+import { pageMetadata } from "@/lib/seo";
+import { siteUrl } from "@/lib/site-url";
+import { localePath } from "@/lib/i18n/paths";
 import { getCategoryTree, getFeaturedProducts, getLatestProducts, getPublicSettings, getPublishedProducts } from "@/lib/queries/public";
+
+export async function generateMetadata({ params }: PageProps<"/[locale]">): Promise<Metadata> {
+  const { locale } = await params;
+  if (!isPublicLocale(locale)) return {};
+  return pageMetadata({ locale, path: "/" });
+}
 
 export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const { locale } = await params;
@@ -27,8 +38,34 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   // Only a photo uploaded in the management panel is used as a full-bleed hero; otherwise the products are the stage.
   const heroImage = settings.heroImageUrl || null;
 
+  // Structured data for search engines: who runs the site (name, logo) and the site itself.
+  const base = siteUrl();
+  const absolute = (url: string) => new URL(imageSrc(url), base).toString();
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${base}/#organization`,
+        name: settings.siteName,
+        url: base,
+        logo: absolute(settings.logoUrl || "/icon.png"),
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${base}/#website`,
+        name: settings.siteName,
+        url: `${base}${localePath(locale)}`,
+        description: d.meta.description,
+        inLanguage: HTML_LANG[locale],
+        publisher: { "@id": `${base}/#organization` },
+      },
+    ],
+  };
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <Hero d={d} locale={locale} imageUrl={heroImage} products={all} />
       <UspRow d={d} />
       <FeaturedShowcase d={d} locale={locale} products={featured} />

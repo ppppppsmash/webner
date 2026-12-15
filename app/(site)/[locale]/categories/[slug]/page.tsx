@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { pageMetadata } from "@/lib/seo";
 import { CatalogLayout } from "@/components/site/catalog-layout";
 import { ProductGrid } from "@/components/site/product-grid";
 import { isPublicLocale, pickText } from "@/lib/i18n/locales";
@@ -11,7 +12,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/categori
   if (!isPublicLocale(locale)) return {};
   const category = await getCategoryBySlug(slug);
   if (!category) return {};
-  return { title: pickText(category.name, locale) };
+  return pageMetadata({ locale, path: `/categories/${category.slug}`, title: pickText(category.name, locale) });
 }
 
 export default async function CategoryPage({ params }: PageProps<"/[locale]/categories/[slug]">) {

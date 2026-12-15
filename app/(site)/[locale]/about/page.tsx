@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { pageMetadata } from "@/lib/seo";
 import { Values } from "@/components/site/home/values";
 import { Reveal } from "@/components/site/reveal";
 import { isPublicLocale } from "@/lib/i18n/locales";
@@ -9,7 +10,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/about">)
   const { locale } = await params;
   if (!isPublicLocale(locale)) return {};
   const d = getDictionary(locale);
-  return { title: d.about.title, description: d.about.lead };
+  return pageMetadata({ locale, path: "/about", title: d.about.title, description: d.about.lead });
 }
 
 export default async function AboutPage({ params }: PageProps<"/[locale]/about">) {

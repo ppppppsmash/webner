@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { pageMetadata } from "@/lib/seo";
 import { ProductDetail } from "@/components/site/product-detail";
 import { isPublicLocale, pickText } from "@/lib/i18n/locales";
 import { getPublicSettings, getPublishedProductBySlug, getRelatedProducts } from "@/lib/queries/public";
@@ -9,15 +10,14 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/products
   if (!isPublicLocale(locale)) return {};
   const product = await getPublishedProductBySlug(slug);
   if (!product) return {};
-  const image = product.images[0]?.url;
-  const title = product.seoTitle[locale] || pickText(product.name, locale);
-  const description = product.seoDescription[locale] || pickText(product.summary, locale) || undefined;
-  return {
-    title,
-    description,
-    openGraph: { title, description, images: image ? [{ url: image }] : undefined },
-    robots: product.visibility === "hidden" ? { index: false, follow: false } : undefined,
-  };
+  return pageMetadata({
+    locale,
+    path: `/products/${product.slug}`,
+    title: product.seoTitle[locale] || pickText(product.name, locale),
+    description: product.seoDescription[locale] || pickText(product.summary, locale) || undefined,
+    image: product.images[0]?.url,
+    noindex: product.visibility === "hidden",
+  });
 }
 
 export default async function ProductPage({ params }: PageProps<"/[locale]/products/[slug]">) {

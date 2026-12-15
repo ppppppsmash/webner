@@ -6,10 +6,10 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { ViewTracker } from "@/components/site/view-tracker";
 import { HTML_LANG, isPublicLocale, PUBLIC_LOCALES, type Locale } from "@/lib/i18n/locales";
-import { localePath } from "@/lib/i18n/paths";
 import { getDictionary } from "@/lib/i18n/public";
 import { getPublicSettings } from "@/lib/queries/public";
 import { siteIcons } from "@/lib/site-icons";
+import { siteUrl } from "@/lib/site-url";
 import { siteThemeCss } from "@/lib/site-themes";
 import "@/app/globals.css";
 
@@ -66,9 +66,8 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
     title: { default: `${siteName} – ${d.meta.tagline}`, template: `%s | ${siteName}` },
     description: d.meta.description,
     icons: siteIcons(faviconUrl),
-    alternates: {
-      languages: Object.fromEntries(PUBLIC_LOCALES.map((l) => [HTML_LANG[l], localePath(l)])),
-    },
+    // Canonical, hreflang and link previews are set per page (`pageMetadata`, lib/seo.ts); this makes their paths absolute.
+    metadataBase: new URL(siteUrl()),
   };
 }
 
